@@ -1,0 +1,14 @@
+# Liminal's (plugin-platform-continue): written again at each start
+name: "Liminal"
+version: "1.0.0"
+schema: "v1"
+models:
+  - name: "llama.cpp / gpu: Qwen3-8B-Q4_K_M"
+    provider: "openai"
+    model: "Qwen3-8B-Q4_K_M"
+    apiBase: "http://127.0.0.1:9931/v1"
+    apiKey: "${{ secrets.LIMINAL_SERVER_KEY }}"
+    roles: ["chat", "edit", "apply"]
+    capabilities: ["tool_use"]
+    defaultCompletionOptions:
+      contextLength: 32768

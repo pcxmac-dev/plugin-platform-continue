@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "plugin-platform-continue"
+version = "0.1.0"  # the plugin's own release (CHANGELOG.md); the app shows it on the Plugins view
+description = """\
+  Continue for Liminal: its end-of-life command-line agent cn (1.5.47, on a Node.js of its own) and its VS Code \
+  extension (2.0.0), their final builds installed, configured against an inference plugin's instance and opened \
+  in a folder, with what it sends said first."""
+readme = "README.md"
+requires-python = ">=3.12"
+# the library it plugs into: the harness base (machines/harness.py, on the AI base machines/ai.py), the download and
+# child pieces (machines/download.py, children.py) and Continue's mark in icons.js, all since 1.62.0
+dependencies = ["liminal-libs>=1.62.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.entry-points."liminal.providers"]
+continue = "plugin_platform_continue"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

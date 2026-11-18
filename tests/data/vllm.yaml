@@ -1,0 +1,14 @@
+# Liminal's (plugin-platform-continue): written again at each start
+name: "Liminal"
+version: "1.0.0"
+schema: "v1"
+models:
+  - name: "vLLM / box: Qwen/Qwen3-8B"
+    provider: "openai"
+    model: "Qwen/Qwen3-8B"
+    apiBase: "http://gpu-box.example.test:8000/v1"
+    apiKey: "none"
+    roles: ["chat", "edit", "apply"]
+    capabilities: ["tool_use"]
+    defaultCompletionOptions:
+      contextLength: 32768
