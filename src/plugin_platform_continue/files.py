@@ -1,17 +1,19 @@
 """The files the plugin writes for Continue, as text: pure functions, nothing read or written here.
 
-- `config_yaml`: the configuration cn is started with (--config), written again at each start under the plugin's own
-  folder; the same text, named for the editor, is the one file the plugin writes among Continue's own
-  (~/.continue/configs/liminal.yaml, on Write..., confirmed: the editor takes no switch and reads no environment).
-  One model: the model server's instance and the model chosen under Use.... Ollama is told as `provider: ollama` (cn
-  adds /v1 itself and speaks Ollama's OpenAI-compatible path; the editor speaks Ollama's own API at that base);
-  llama.cpp's server, vLLM and any other as `provider: openai` at the instance's /v1 address, the one way that is the
-  same in cn and in the editor. Every scalar is written as a JSON string, which YAML reads as its own double-quoted
-  one: no YAML library is needed, and nothing typed can break out of its line.
+- `config_yaml`: the configuration cn is started with (--config), one file for each choice under Use… in the plugin's
+  own folder, named by its server and the start of its text's sha256 (`config_name`), so the lines shown for one
+  choice always start cn with that one; the same text, named for the editor, is the one file the plugin writes among
+  Continue's own (~/.continue/configs/liminal.yaml, on Write..., confirmed: the editor takes no switch and reads no
+  environment). One model: the model server's instance and the model chosen under Use.... Ollama is told as
+  `provider: ollama` (cn adds /v1 itself and speaks Ollama's OpenAI-compatible path; the editor speaks Ollama's own
+  API at that base); llama.cpp's server, vLLM and any other as `provider: openai` at the instance's /v1 address, the
+  one way that is the same in cn and in the editor. Every scalar is written as a JSON string, which YAML reads as its
+  own double-quoted one: no YAML library is needed, and nothing typed can break out of its line.
 - `global_context`: cn's global state file with its self-update off (autoUpdateCli false), whatever else it holds
   kept; written whole and as valid JSON, since cn deletes one it cannot parse and its self-update is on again.
 - `hook_settings`: cn's own hook settings file in the plugin's folder, with every hook switched off
-  (disableAllHooks) or on, whatever else it holds kept.
+  (disableAllHooks) or on, whatever else it holds kept: the settings.json of the global folder for that setting (each
+  setting of Claude Code's hooks has its own), so it is never turned from off to on under lines shown for off.
 
 The key of a model server is never in any of them: config.yaml names the variable it is handed over in
 (`${{ secrets.LIMINAL_SERVER_KEY }}`), and only when one is kept (cn would send a missing secret's name to its
@@ -19,13 +21,17 @@ maker's API base to be resolved).
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 from typing import Mapping
 
-from .constants import KEEP_ALIVE, SECRET
+from .constants import CONFIGS_KEPT, KEEP_ALIVE, SECRET
 
 MARK = "# Liminal's (plugin-platform-continue)"  # the first line of every file the plugin writes for Continue
-CN_MARK = f"{MARK}: written again at each start"
+CN_MARK = f"{MARK}: one choice under Use..., given to cn by --config; the newest {CONFIGS_KEPT} are kept"
+HASHED = 12  # hex digits of the text's sha256 in a configuration's name
+NAMED = 64  # characters of the server's part of a configuration's name, at the most
 EDITOR_MARK = f"{MARK}: written by its page's Write..., deleted by its Remove..."
 SECRET_LINE = "${{ secrets." + SECRET + " }}"
 ROLES = ("chat", "edit", "apply")
@@ -85,6 +91,15 @@ def config_yaml(at: Mapping, model: str, context: int, *, keyed: bool, tools: bo
     if ollama:
         lines.append(f"      keepAlive: {KEEP_ALIVE}")
     return "\n".join(lines) + "\n"
+
+
+def config_name(at: Mapping, text: str) -> str:
+    """The name of cn's configuration `text` for the instance `at`: <plugin>-<instance>-<the first HASHED hex digits
+    of the text's sha256>.yaml, so that another choice (a server, a model, a context, the tools, a key named) is
+    another file, and the same choice the same one."""
+    server = re.sub(r"[^a-z0-9]+", "-", f"{at.get('plugin') or 'server'}-{at.get('name') or 'instance'}".lower())
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:HASHED]
+    return f"{server.strip('-')[:NAMED] or 'server'}-{digest}.yaml"
 
 
 def _object(text: str | None) -> dict:

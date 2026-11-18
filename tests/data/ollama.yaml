@@ -1,4 +1,4 @@
-# Liminal's (plugin-platform-continue): written again at each start
+# Liminal's (plugin-platform-continue): one choice under Use..., given to cn by --config; the newest 16 are kept
 name: "Liminal"
 version: "1.0.0"
 schema: "v1"

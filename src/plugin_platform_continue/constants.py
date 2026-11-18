@@ -27,6 +27,13 @@ CLI_DIR = ("cli", "node_modules", "@continuedev", "cli")  # where npm puts it un
 REGISTRY = "https://registry.npmjs.org/"  # npm's registry, named to npm so no setting of yours moves it
 NPM_FLAGS = ("--no-audit", "--no-fund", "--no-update-notifier", "--ignore-scripts")  # none of its packages has one
 NPM_S = 900.0  # seconds npm is given at the most
+# What npm and the Node.js it runs on read from the environment as a setting, taken out of the install's npm whatever
+# a name's case (npm's own four come over it): npm's settings (npm_config_*: its config page says their case does not
+# count, NPM_CONFIG_GLOBAL as npm_config_global), Node.js's own variables (NODE_OPTIONS, NODE_TLS_REJECT_UNAUTHORIZED,
+# NODE_EXTRA_CA_CERTS and the rest), the proxy variables npm's agent reads in any case (@npmcli/agent's lib/proxy.js:
+# https_proxy, http_proxy, proxy, no_proxy) and the OpenSSL configuration Node.js loads at its start. Proxies and
+# certificate authorities of your own are left out of this version, as the library's own downloads leave them
+NPM_DROP = ("npm_config_*", "NODE_*", "HTTPS_PROXY", "HTTP_PROXY", "PROXY", "NO_PROXY", "OPENSSL_CONF")
 PIN = CLI_VERSION  # the install's folder: app/1.5.47
 
 # -- Node.js, the CLI's own copy: 20.20.2, the newest of its line and a security release -------------------------------
@@ -104,6 +111,19 @@ DROP = ("ANTHROPIC_*", "OPENAI_*", "AZURE_OPENAI_*", "OPENROUTER_*", "GEMINI_*",
         "OPENCODE_*", "AIDER_*", "CONTINUE_*")
 KEEP_ALIVE = 300  # seconds an Ollama model is kept loaded after the editor's last request (Continue's own: 1800)
 CONTEXT_MIN, CONTEXT_MAX = 2048, 2_000_000
+# cn's switch for the trailer it asks the model to add to every commit message it writes (systemMessage.ts:222-229 at
+# the commit 1.5.47 was built from: any value turns it off); set from Use…'s Commit trailer, since CONTINUE_* is dropped
+SIGNATURE = "CONTINUE_CLI_DISABLE_COMMIT_SIGNATURE"
+
+# -- where cn's files are kept, under the plugin's folder --------------------------------------------------------------
+CN_DIR = ("config", "continue")
+# a configuration for each choice under Use…, named by its server and the start of its text's sha256, so the lines
+# shown for one choice always start cn with that one; the newest CONFIGS_KEPT are kept
+CONFIGS = "configs"
+CONFIGS_KEPT = 16
+# cn's global folder (CONTINUE_GLOBAL_DIR), one for each setting of Claude Code's hooks: its settings.json, which cn
+# reads them by, is then never rewritten from off to on under lines shown while they were off
+GLOBAL, GLOBAL_HOOKS = "global", "global-hooks"
 
 # -- the hosts of the pages its cards link (apis.py): each a maker's or a project's own --------------------------------
 MAKERS = ("docs.continue.dev", "github.com", "www.npmjs.com", "marketplace.visualstudio.com", "open-vsx.org",

@@ -7,7 +7,7 @@ from __future__ import annotations
 import re
 from urllib.parse import urlsplit
 
-from conftest import MODEL, chosen, installed, make, node_archive, npm_does, pinned
+from conftest import MODEL, chosen, make, node_archive, npm_does, pinned
 from liminal_libs.sources.apis import problems
 from plugin_platform_continue import APIS, constants
 from plugin_platform_continue.apis import VERIFIED
@@ -15,7 +15,7 @@ from plugin_platform_continue.apis import VERIFIED
 # how each call said to be used is seen in what the stand-ins record: (the card, the call) -> a pattern of it
 SEEN = {
     ("Continue CLI (cn)", "cn --config FILE --ask Fetch"):
-        re.compile(r"^launch .*cn\.js --config .*config\.yaml --ask Fetch$"),
+        re.compile(r"^launch .*cn\.js --config .*[/\\]configs[/\\]llamacpp-gpu-[0-9a-f]{12}\.yaml --ask Fetch$"),
     ("Continue for VS Code", next(c.name for c in APIS[2].calls if c.name.startswith("GET "))):
         re.compile(r"^GET https://open-vsx\.org/api/Continue/continue/[a-z0-9-]+/2\.0\.0/file/"
                    r"Continue\.continue-2\.0\.0@[a-z0-9-]+\.vsix$"),

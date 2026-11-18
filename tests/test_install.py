@@ -1,7 +1,8 @@
 """Install, update and uninstall of the CLI: the pins (each archive's name, size and sha256 as its maker publishes
-them), the target per system, processor and C library; a whole install over stand-ins (Node.js's archive served and
-checked, unpacked in the layout of Node's own, npm's command and environment word for word, the CLI looked at before
-it is put in use); a wrong sum, a cancel, a failed npm, another sha512, an older folder that cannot be removed; what
+them), the target per system, processor and C library, and the licences said first for each platform; a whole install
+over stand-ins (Node.js's archive served and checked, unpacked in the layout of Node's own, npm's command and
+environment word for word, none of your npm or Node.js settings in it, the CLI looked at before it is put in use); a
+wrong sum, a cancel, a failed npm, another sha512 or none recorded, an older folder that cannot be removed; what
 uninstall leaves; a cn of yours never run. Nothing is downloaded, installed or started for real."""
 from __future__ import annotations
 
@@ -9,7 +10,7 @@ import json
 
 import pytest
 
-from conftest import Opener, cli_files, installed, make, node_archive, npm_does, pinned
+from conftest import ENV, HTTPS, Opener, chosen, cli_files, installed, make, node_archive, npm_does, pinned
 from liminal_libs.machines import ai, download
 from plugin_platform_continue import constants, page
 
@@ -65,8 +66,31 @@ def test_each_system_gets_its_archive_and_its_package(tmp_path, user, system, ma
     pkg = p.package()
     assert (pkg.title, pkg.version, pkg.pin, pkg.hosts) == ("Continue CLI", "1.5.47", "1.5.47",
                                                            ("nodejs.org", "registry.npmjs.org"))
-    assert pkg.size == size + 17945195 and name in pkg.parts and pkg.licence == page.LICENCE
+    assert pkg.size == size + 17945195 and name in pkg.parts and pkg.licence == page.licence(system, machine)
     assert "Continue is end of life" in pkg.licence and "sha512" in pkg.checked
+
+
+@pytest.mark.parametrize("system,machine,sharp", [
+    ("windows", "x64", "@img/sharp-win32-x64): Apache-2.0 and LGPL-3.0-or-later, the libvips inside it"),
+    ("linux", "x64", "Apache-2.0 (@img/sharp-linux-x64) and LGPL-3.0-or-later (its libvips, "
+                     "@img/sharp-libvips-linux-x64)"),
+    ("linux", "arm64", "Apache-2.0 (@img/sharp-linux-arm64) and LGPL-3.0-or-later (its libvips, "
+                       "@img/sharp-libvips-linux-arm64)"),
+    ("windows", "arm64", ""),  # npm brings no sharp package there
+])
+def test_the_licence_asked_first_names_what_npm_brings_for_this_platform(tmp_path, user, system, machine, sharp):
+    """As the npm registry names them for the versions the CLI's four ranges gave on 2026-11-16 (figures/work-continue/
+    npm-deps): eight packages under MIT, fzf under BSD-3-Clause, argparse under Python-2.0, and sharp's for x64 and
+    Linux arm64, libvips among them under LGPL-3.0-or-later."""
+    p = make(tmp_path, user, system, machine=machine)
+    said = p.package().licence
+    assert said.startswith("Apache-2.0 (Continue Dev, Inc.); Node.js: MIT and the licences of what it bundles; ")
+    assert ("what npm brings with the CLI, as the npm registry named them on 2026-11-16 (npm resolves them on the "
+            "day): MIT (eight packages), BSD-3-Clause (fzf), Python-2.0 (argparse)") in said
+    assert said.endswith("Continue is end of life: this is its final build, and no fix will come.")
+    assert (sharp in said) if sharp else ("sharp" not in said and "LGPL" not in said)
+    form = next(f for f in p.status()["forms"] if f["id"] == "ai-install")
+    assert said in form["confirm"]["words"] and form["fields"][0]["words"].startswith(said)
 
 
 @pytest.mark.parametrize("raw,word", [("AMD64", "x64"), ("x86_64", "x64"), ("ARM64", "arm64"), ("aarch64", "arm64"),
@@ -178,13 +202,67 @@ def test_nothing_is_put_in_use_when_npm_or_the_cli_is_not_what_is_pinned(windows
     assert not (windows.home / "app" / "1.5.47").exists()  # the half-built folder removed
 
 
-def test_a_lock_that_records_no_sum_is_said_and_the_cli_still_installs(windows, monkeypatch):
+@pytest.mark.parametrize("lock", [False, "no integrity"])
+def test_a_lock_that_records_no_sum_puts_nothing_in_use(windows, monkeypatch, lock):
+    """The review's case: npm wrote no lock (as in global mode), or one without the CLI's integrity. Its sha512 is then
+    not compared with the pin, and the install's words say it always is: nothing is put in use."""
     data = node_archive("windows", "node-v20.20.2-win-x64")
     _, url = pinned(monkeypatch, "windows", "x64", data)
     windows.out.opener.files[url] = data
-    windows.out.streamer.does = npm_does(lock=False)
+    if lock is False:
+        windows.out.streamer.does = npm_does(lock=False)
+    else:
+        windows.out.streamer.does = npm_does(integrity="")  # a row with no sum of any kind
     answer = windows.install(accept_licence=True)
-    assert answer["ok"] and any("does not record the sha512" in line for line in answer["lines"])
+    assert not answer["ok"], answer
+    assert ("npm's lock file records no sha512 of @continuedev/cli 1.5.47, so it cannot be compared with the one "
+            "pinned in this plugin: nothing is put in use") in answer["said"]
+    assert windows.installed() is None and not (windows.home / "app" / "CURRENT").exists()
+    assert not (windows.home / "app" / "1.5.47").exists()  # the half-built folder removed
+    assert "nothing is put in use without that comparison" in windows.package().checked
+
+
+# what npm and the Node.js it runs on would read as a setting of yours, in the cases a user's environment has them
+YOURS = {"npm_config_strict_ssl": "false", "NPM_CONFIG_GLOBAL": "true", "npm_config_package_lock": "false",
+         "npm_config_@continuedev:registry": HTTPS + "mirror.example.test/", "Npm_Config_Cafile": "ca-of-yours.pem",
+         "NODE_TLS_REJECT_UNAUTHORIZED": "0", "NODE_OPTIONS": "--require preload-of-yours.js",
+         "NODE_EXTRA_CA_CERTS": "ca-of-yours.pem", "NODE_PATH": "modules-of-yours", "HTTPS_PROXY": "proxy-of-yours",
+         "http_proxy": "proxy-of-yours", "No_Proxy": "*", "proxy": "proxy-of-yours", "OPENSSL_CONF": "openssl.cnf"}
+
+
+@pytest.mark.parametrize("system", ["windows", "linux"])
+def test_npm_is_given_none_of_your_npm_or_node_settings(tmp_path, user, monkeypatch, project, system):
+    """The review's case: every npm_config_* (in any case), NODE_*, proxy variable and OPENSSL_CONF in the platform's
+    environment reached npm (TLS checks off, another registry, global mode, code loaded into npm). Now none does; npm's
+    own four are the plugin's, and what is no setting of npm's (GITHUB_TOKEN) is left as it is. cn, started later, is
+    started as before: the install's drop is the install's alone."""
+    p = make(tmp_path, user, system, env={**ENV, **YOURS})
+    top = constants.NODE_ARCHIVES[(system, "x64")][0].replace(".zip", "").replace(".tar.xz", "")
+    data = node_archive(system, top)
+    _, url = pinned(monkeypatch, system, "x64", data)
+    p.out.opener.files[url] = data
+    p.out.streamer.does = npm_does()
+    assert p.install(accept_licence=True)["ok"]
+    env = p.out.streamer.ran[0]["env"]
+    reached = sorted(name for name in env if name in YOURS or name.upper() in {n.upper() for n in YOURS})
+    assert reached == [], reached
+    npmrc = str(p.home / "config" / "npmrc")
+    assert {n: env[n] for n in env if n.lower().startswith("npm_config_")} == {
+        "npm_config_cache": str(p.home / "downloads" / "npm-cache"), "npm_config_userconfig": npmrc,
+        "npm_config_globalconfig": npmrc, "npm_config_registry": "https://registry.npmjs.org/"}
+    assert env["GITHUB_TOKEN"] == "gh-kept-as-in-your-terminal" and "PATH" in env
+    chosen(p, "ollama/default", "qwen3:8b")
+    lines = p.command(str(project))["lines"]
+    assert not any("NODE_OPTIONS" in line for line in lines)  # cn's terminal keeps yours, as before
+
+
+def test_what_npm_is_run_without_is_told_whatever_the_case():
+    import plugin_platform_continue as plugin
+
+    dropped = plugin.npm_dropped({"Npm_Config_Foo": "1", "node_options": "x", "HTTPS_PROXY": "y", "https_proxy": "z",
+                                  "NO_PROXY": "*", "Openssl_Conf": "c", "PATH": "/bin", "NODEJS_HOME": "kept",
+                                  "MY_NODE_OPTIONS": "kept", "GITHUB_TOKEN": "kept"})
+    assert dropped == (*constants.NPM_DROP, "Npm_Config_Foo", "node_options", "https_proxy", "Openssl_Conf")
 
 
 def test_an_archive_without_npm_where_nodes_packaging_puts_it_installs_nothing(windows, monkeypatch):

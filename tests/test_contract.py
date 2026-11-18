@@ -3,6 +3,7 @@ alone (nothing runs). A harness of the platform's AI plugins, drawn among the ha
 icon Continue's own mark; its hooks the harness's and its own three; what it declares of the interface it shares."""
 from __future__ import annotations
 
+import ast
 import re
 import tomllib
 from pathlib import Path
@@ -80,6 +81,23 @@ def test_outside_addresses_live_in_its_constants_and_its_cards_alone():
     for path in sorted((HERE / "src" / "plugin_platform_continue").glob("*.py")):
         if path.name not in ("constants.py", "apis.py"):
             assert not address.search(path.read_text(encoding="utf-8")), path.name
+
+
+def test_no_name_is_imported_and_left_unused():
+    """Read from the source alone (an AST): a name a module imports is used there, named in its __all__, or imported
+    on a line that says why it is not (noqa: an import for what importing it does)."""
+    for path in sorted([*HERE.glob("src/**/*.py"), *HERE.glob("tests/*.py")]):
+        text = path.read_text(encoding="utf-8")
+        tree, lines = ast.parse(text), text.splitlines()
+        used = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
+        named = {e.value for node in ast.walk(tree) if isinstance(node, ast.Assign)
+                 and any(isinstance(t, ast.Name) and t.id == "__all__" for t in node.targets)
+                 for e in node.value.elts if isinstance(e, ast.Constant)}
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Import, ast.ImportFrom)) and "noqa" not in lines[node.lineno - 1]:
+                for alias in node.names:
+                    name = (alias.asname or alias.name).split(".")[0]
+                    assert name in used or name in named or name == "annotations", f"{path.name}: {name}"
 
 
 def test_no_line_is_longer_than_120_characters():

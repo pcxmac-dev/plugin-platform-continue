@@ -137,6 +137,20 @@ def test_the_extension_is_installed_from_its_checked_package(tmp_path, user, mon
     assert str(refused).startswith("Continue for VS Code 2.0.0 is installed already")
 
 
+def test_the_install_says_vs_code_then_asks_its_gallery_by_itself(tmp_path, user):
+    """The review's case: after an install from a file VS Code asks its gallery for the extension's details
+    (InstallExtensionInProfileTask.doRun calls updateMetadata, which asks galleryService.getExtensions, errors
+    ignored: microsoft/vscode, read 2026-11-18); the words named Open VSX alone."""
+    p = make(tmp_path, user, "windows", found={"code": CODE_WINDOWS})
+    form = next(f for f in p.status()["forms"] if f["id"] == "continue-extension")
+    assert ("VS Code itself then asks its gallery (the Visual Studio Marketplace, for Microsoft's VS Code) for the "
+            "extension's details, as it does after any install from a file.") in form["confirm"]["words"]
+    from plugin_platform_continue.apis import VSCODE
+
+    install = next(a for a in VSCODE.areas if a.name == "Install")
+    assert "VS Code then asks its gallery for the extension's details by itself" in install.covered
+
+
 def test_a_package_that_is_not_the_one_pinned_is_never_installed(tmp_path, user, monkeypatch):
     p = make(tmp_path, user, "windows", found={"code": CODE_WINDOWS})
     vsix_pinned(monkeypatch, "win32-x64", b"the pinned one" * 10)

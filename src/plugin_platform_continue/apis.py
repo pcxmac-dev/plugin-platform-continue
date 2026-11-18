@@ -58,8 +58,9 @@ CN = Api(
              covered="started in a window of its own on Windows, or its command shown to run in a terminal of yours"),
         Area("Configuration", "config.yaml, given by --config or found in its global folder",
              DOCS + "cli/configuration",
-             covered="a config.yaml the plugin writes at each start, given by --config; its global folder moved into "
-                     "the plugin's (CONTINUE_GLOBAL_DIR)"),
+             covered="one file for each choice under Use…, written by the plugin and given by --config; its global "
+                     "folder moved into the plugin's (CONTINUE_GLOBAL_DIR), one for each setting of Claude Code's "
+                     "hooks"),
         Area("Tool permissions", "allow, ask or exclude each tool; the normal, plan and auto modes",
              DOCS + "cli/tool-permissions",
              covered="Fetch asked (--ask Fetch); Edit, MultiEdit, Write and Bash ask by themselves; the modes are "
@@ -68,8 +69,14 @@ CN = Api(
              covered="every hook off by default (disableAllHooks in its own settings file), on under Use…"),
         Area("Version request", "its request for its newest version, with a hashed id of the machine, at every start",
              VERSION_TS, covered="not switchable: said on the page before each start"),
-        Area("Self-update", "npm i -g @continuedev/cli by itself when a newer version is named",
-             covered="off: autoUpdateCli false and CONTINUE_CLI_AUTO_UPDATED"),
+        Area("Self-update", "npm i -g @continuedev/cli by itself when a newer version is named, or by /update",
+             covered="the automatic one off: autoUpdateCli false and CONTINUE_CLI_AUTO_UPDATED; /update's Run update, "
+                     "when you run it, installs with the npm on your PATH and your npm settings into that npm's global "
+                     "folder, never into this plugin's copy"),
+        Area("Commit trailer", "Generated with Continue and Co-Authored-By: Continue, asked of the model for every "
+                               "commit message it writes",
+             covered="as Use… says (Commit trailer): on, cn's own way, or off by "
+                     "CONTINUE_CLI_DISABLE_COMMIT_SIGNATURE"),
         Area("Metrics", "OpenTelemetry metrics, sent where OTEL_* names an exporter",
              covered="forbidden: CONTINUE_METRICS_ENABLED=0, OTEL_* dropped"),
         Area("Headless mode", "one prompt answered without the interface (cn -p)", DOCS + "cli/headless-mode"),
@@ -82,8 +89,9 @@ CN = Api(
              "its version request: sent by cn itself at every start, never by the plugin", "Version request",
              docs=VERSION_TS),
         Call("cn --version", "its version printed: it would send the version request too", "Version request"),
-        Call("npm i -g @continuedev/cli", "its self-update, with the npm on PATH: never let run from here",
-             "Self-update", writes=True),
+        Call("npm i -g @continuedev/cli", "its self-update, with the npm on PATH and its settings: never run by itself "
+             "from here; /update's Run update runs it when you ask, into that npm's global folder", "Self-update",
+             writes=True),
         Call("cn -p PROMPT", "one prompt answered without the interface (unattended: not offered)", "Headless mode",
              docs=DOCS + "cli/headless-mode"),
         Call("cn serve", "its HTTP server (no key, every interface): not offered", "Serve"),
@@ -98,8 +106,8 @@ CONFIG = Api(
            "completion options, and its rules, MCP servers, docs and data destinations. The plugin writes one model, "
            "the model server and the model chosen under Use…, and nothing else."),
     kind="file",
-    base="<the plugin's folder>/config/continue/config.yaml (cn); ~/.continue/configs/liminal.yaml (the editor, on "
-         "Write…)",
+    base="<the plugin's folder>/config/continue/configs/<plugin>-<instance>-<its sha256>.yaml (cn: one for each "
+         "choice under Use…); ~/.continue/configs/liminal.yaml (the editor, on Write…)",
     version="schema v1",
     auth="a model server's key is named, never written: ${{ secrets.LIMINAL_SERVER_KEY }}",
     limits="",
@@ -131,8 +139,9 @@ VSCODE = Api(
     maker="Continue Dev, Inc. (the extension); Microsoft (VS Code's command)",
     about=("Continue's extension for VS Code, its final build, installed through VS Code's own command from its "
            "package for this VS Code's platform, downloaded from Open VSX and checked against the sha256 pinned in "
-           "the plugin; and removed the same way. Its configuration picker offers the configuration the plugin "
-           "writes for it."),
+           "the plugin; and removed the same way. VS Code itself then asks its gallery (the Visual Studio Marketplace, "
+           "for Microsoft's VS Code) for the extension's details, as after any install from a file. Its configuration "
+           "picker offers the configuration the plugin writes for it."),
     kind="command",
     base="code (VS Code's command on PATH)",
     version=(f"Continue.continue {EXTENSION_VERSION} (2026-06-19), its final build; the pre-release "
@@ -150,7 +159,8 @@ VSCODE = Api(
     ),
     areas=(
         Area("Install", "an extension installed by its id or from a package file", VSCODE_DOCS + "command-line",
-             covered="from the package file downloaded and checked here, --force"),
+             covered="from the package file downloaded and checked here, --force; VS Code then asks its gallery for "
+                     "the extension's details by itself"),
         Area("Uninstall", "an extension removed by its id", VSCODE_DOCS + "command-line",
              covered="Remove it from VS Code… (asked twice)"),
         Area("Its packages", "a package for each VS Code platform, on Open VSX and the Marketplace", OPEN_VSX_PAGE,
@@ -183,8 +193,9 @@ NODE = Api(
     maker="the OpenJS Foundation (Node.js); GitHub, Inc. (npm)",
     about=("The runtime and the package manager the CLI is installed with: Node.js's archive for this system, "
            "downloaded from nodejs.org and checked against the sha256 pinned in the plugin, unpacked into the "
-           "plugin's folder (never on your PATH), and its npm run once to install @continuedev/cli there, with every "
-           "setting of yours left out."),
+           "plugin's folder (never on your PATH), and its npm run once to install @continuedev/cli there, with none "
+           "of your npm or Node.js settings: no .npmrc, no npm_config_* in any case, no NODE_*, no proxy variable "
+           "and no OPENSSL_CONF reaches it."),
     kind="command",
     base="<the plugin's folder>/app/1.5.47/node: node, and npm by its npm-cli.js",
     version=f"Node.js {NODE_VERSION} (2026-03-24, a security release) with npm {NODE_NPM}",
@@ -204,8 +215,10 @@ NODE = Api(
                      "folder"),
         Area("npm install", "packages installed into a folder", NPM_DOCS + "commands/npm-install",
              covered="@continuedev/cli 1.5.47 into the install's own folder (--prefix), no scripts, no audit"),
-        Area("npm's settings", "every setting as a variable npm_config_*", NPM_DOCS + "using-npm/config",
-             covered="its cache, an empty user and global configuration and the registry, given for the install"),
+        Area("npm's settings", "every setting as a variable npm_config_*, whatever its case",
+             NPM_DOCS + "using-npm/config",
+             covered="its cache, an empty user and global configuration and the registry, given for the install; "
+                     "every npm_config_*, NODE_*, proxy variable and OPENSSL_CONF of yours left out"),
         Area("The npm registry", "the packages' documents and tarballs", NPM_PAGE,
              covered="asked by npm while it installs; each package checked against the sha512 the registry gives, "
                      "the CLI's also against the one pinned in the plugin"),

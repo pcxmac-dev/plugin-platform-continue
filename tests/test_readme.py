@@ -27,7 +27,9 @@ def test_the_readme_has_what_only_a_real_run_shows():
     assert "\n## Not yet confirmed by a real run\n" in text
     part = words("README.md").split("## Not yet confirmed by a real run", 1)[1].split("## Tests", 1)[0]
     for said in ("npm-cli.js", "--no-update-notifier", "--ask Fetch", "disableAllHooks", "api.continue.dev",
-                 "--install-extension", "configuration picker", "CONTINUE_API_BASE"):
+                 "--install-extension", "configuration picker", "CONTINUE_API_BASE",
+                 "none of your npm or Node.js settings", "a `--config` file that is not there", "its gallery",
+                 "CONTINUE_CLI_DISABLE_COMMIT_SIGNATURE=1"):
         assert said in part, said
 
 
@@ -39,6 +41,16 @@ def test_the_readme_says_each_departure_from_the_plans():
                  "**The version request is said as sent, and `CONTINUE_API_BASE` still points at a closed port**",
                  "**`CONTINUE_CLI_AUTO_UPDATED`**"):
         assert said in readme, said
+
+
+def test_the_readme_says_what_the_builds_review_changed():
+    readme = words("README.md")
+    part = readme.split("After the build's review (2026-11-18), before it landed:", 1)[1].split("## ", 1)[0]
+    for said in ("**npm is run without any setting of yours**", "**A lock that records no sha512 puts nothing in use**",
+                 "**A configuration file for each choice and a global folder for each setting of Claude Code's "
+                 "hooks**", "**Commit trailer under Use…**", "LGPL-3.0-or-later", "`/update`", "its gallery"):
+        assert said in part, said
+    assert "Proxies and certificate authorities of your own are left out of this version" in readme
 
 
 def test_the_changelog_is_this_release():

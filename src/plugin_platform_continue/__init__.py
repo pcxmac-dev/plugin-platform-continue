@@ -15,23 +15,28 @@ objects, and no plugin asks it anything.
   Node.js 20.20.2's archive for this system from nodejs.org, checked against the sha256 pinned here, unpacked into
   <the platform's folder>/ai/continue/app/1.5.47/node (a copy of the plugin's own, never on PATH); then its npm installs
   @continuedev/cli 1.5.47 into app/1.5.47/cli (no scripts, no audit, no fund message, no update notice, its cache in
-  downloads/ and removed afterwards, an empty user and global npm configuration, the public registry named), and the
-  CLI's sha512 as npm's lock file records it is compared with the one pinned here before the install is put in use.
-  Nothing on a musl Linux (Node.js publishes no build for it). cn is never run to look: every start of it sends.
+  downloads/ and removed afterwards, an empty user and global npm configuration, the public registry named, and none
+  of your npm or Node.js settings, proxies or OpenSSL configuration in its environment: NPM_DROP, whatever a name's
+  case), and the CLI's sha512 as npm's lock file records it is compared with the one pinned here before the install is
+  put in use: a lock that records none puts nothing in use. Nothing on a musl Linux (Node.js publishes no build for
+  it). cn is never run to look: every start of it sends.
 - What a found install means: a cn on your PATH is yours, said on the page and never run, read, configured, replaced
   or removed from here.
-- Use… (one instance of an inference plugin's, a model, its context, its tools, Claude Code's hooks) is kept through
-  the login; Open… starts cn in a folder you give (a console window of its own on Windows with a desktop; anywhere
-  else the lines to paste into a terminal of yours), and Command… shows those lines. At each start the plugin writes
-  config.yaml (one model, the key named and never written), cn's global state with its self-update off, and its own
-  hook settings into its own folder, and starts `cn --config <config.yaml> --ask Fetch` with its global folder moved
-  there (CONTINUE_GLOBAL_DIR), its metrics forbidden, its self-update stopped twice, the base of its calls to its
-  maker pointed at a closed port of this machine, and every hosted provider's key and every pair of Liminal's left out
-  of its environment.
+- Use… (one instance of an inference plugin's, a model, its context, its tools, Claude Code's hooks, the commit
+  trailer) is kept through the login; Open… starts cn in a folder you give (a console window of its own on Windows
+  with a desktop; anywhere else the lines to paste into a terminal of yours), and Command… shows those lines. For each
+  start the plugin writes into its own folder the configuration of that choice, a file of its own named by its server
+  and its text's sha256 (one model, the key named and never written; the newest 16 kept), cn's global state with its
+  self-update off, and its own hook settings in the global folder of that hooks setting (one for off, one for on), and
+  starts `cn --config <that file> --ask Fetch` with its global folder moved there (CONTINUE_GLOBAL_DIR), its metrics
+  forbidden, its self-update stopped twice, the base of its calls to its maker pointed at a closed port of this
+  machine, and every hosted provider's key and every pair of Liminal's left out of its environment: lines shown for
+  one choice start cn with that choice, whatever is chosen or started after them.
 - What it must say before it is used ("Before you use it", Open…'s words): it is end of life; cn asks api.continue.dev
-  for its newest version at every start with a hashed id of this machine, and that has no switch; Claude Code's hooks
-  (off unless chosen); its tools ask in their normal mode, and Shift+Tab leaves that mode; what it keeps and where; the
-  programs it starts by itself; its Node.js.
+  for its newest version at every start with a hashed id of this machine, and that has no switch, and its /update
+  still installs with your own npm; Claude Code's hooks (off unless chosen); its tools ask in their normal mode, and
+  Shift+Tab leaves that mode; what it keeps and where; the commit trailer and its switch; the programs it starts by
+  itself; its Node.js; and for the instance chosen what its server does past its context.
 - The editor (its own three hooks): Continue for VS Code 2.0.0 installed from its package for this VS Code's platform,
   downloaded from Open VSX and checked against the sha256 pinned here, by VS Code's own command (a job; removed the
   same way, asked twice); and Liminal's configuration for it, ~/.continue/configs/liminal.yaml, the one file written
@@ -43,6 +48,8 @@ objects, and no plugin asks it anything.
 """
 from __future__ import annotations
 
+import contextvars
+import itertools
 import json
 import os
 import platform as py_platform
@@ -63,9 +70,10 @@ from liminal_libs.machines.world import size_words
 from . import editor, files, page
 from .apis import APIS, CN, NODE, VSCODE
 from .constants import (CLI, CLI_DIR, CLI_INTEGRITY, CLI_PACKAGES, CLI_TARBALL_SIZE, CLI_VERSION, CLOSED_BASE,
-                        CODE_S, CONTEXT_MAX, CONTEXT_MIN, DROP, EXTENSION, EXTENSION_LICENCE, EXTENSION_VERSION,
-                        HOSTS, NAME, NODE_ARCHIVES, NODE_DIST, NODE_NPM, NODE_PROGRAM, NODE_VERSION, NPM_CLI,
-                        NPM_FLAGS, NPM_S, PIN, REGISTRY, SECRET, TITLE, VSIX, VSIX_HOSTS, vsix_name, vsix_url)
+                        CN_DIR, CODE_S, CONFIGS, CONFIGS_KEPT, CONTEXT_MAX, CONTEXT_MIN, DROP, EXTENSION,
+                        EXTENSION_LICENCE, EXTENSION_VERSION, GLOBAL, GLOBAL_HOOKS, HOSTS, NAME, NODE_ARCHIVES,
+                        NODE_DIST, NODE_NPM, NODE_PROGRAM, NODE_VERSION, NPM_CLI, NPM_DROP, NPM_FLAGS, NPM_S, PIN,
+                        REGISTRY, SECRET, SIGNATURE, TITLE, VSIX, VSIX_HOSTS, vsix_name, vsix_url)
 
 __version__ = "0.1.0"
 LIBS_FLOOR = "1.62.0"  # pyproject's floor: the AI bases, the download and child pieces, Continue's mark in icons.js
@@ -75,6 +83,11 @@ BEFORE_TABLE = "Before you use it"
 JSON_MOST = 4 << 20  # bytes of a JSON file of Continue's or npm's read at the most
 LINES_MOST = 60  # lines of one answer
 EXTENSION_TITLE = "Continue for VS Code"
+LOOKED_MOST = 512  # entries of the configurations' folder looked at, at the most, to keep the newest
+# What else is taken out of a child's environment while the install's npm runs, in this thread alone (npm_dropped):
+# set around that one command, so cn, VS Code's command and the rest keep the base's drop
+_NPM_RUN: contextvars.ContextVar[tuple[str, ...]] = contextvars.ContextVar("plugin_platform_continue_npm",
+                                                                           default=())
 
 
 def machine_word(raw) -> str:
@@ -101,6 +114,19 @@ def musl_here() -> bool:
     return library != "glibc"
 
 
+def _npm_reads(name: str) -> bool:
+    """Whether npm or the Node.js it runs on reads the variable `name` as a setting (NPM_DROP), whatever its case."""
+    upper = name.upper()
+    return any(upper.startswith(p[:-1].upper()) if p.endswith("*") else upper == p.upper() for p in NPM_DROP)
+
+
+def npm_dropped(env: Mapping[str, str]) -> tuple[str, ...]:
+    """What the install's npm is run without, beside the base's drop: NPM_DROP, and every name of `env` it names
+    whatever its case (npm reads npm_config_* and the proxy variables so on Linux too, where a name's case counts and
+    a pattern is matched as it is written)."""
+    return tuple(dict.fromkeys([*NPM_DROP, *(str(n) for n in env if _npm_reads(str(n)))]))
+
+
 def _read(path: Path, most: int = JSON_MOST) -> str | None:
     """A small file's text; None when it is not there, too large or not text."""
     try:
@@ -109,6 +135,15 @@ def _read(path: Path, most: int = JSON_MOST) -> str | None:
         return path.read_text(encoding="utf-8-sig")
     except (OSError, UnicodeError):
         return None
+
+
+def _first_line(path: Path) -> str:
+    """A file's first line ("": it cannot be read as text)."""
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            return f.readline(4096)
+    except (OSError, UnicodeError):
+        return ""
 
 
 def _json(path: Path):
@@ -128,6 +163,12 @@ def _write_whole(path: Path, text: str) -> None:
     with open(part, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
     os.replace(part, path)
+
+
+def _write_changed(path: Path, text: str) -> None:
+    """`text` written whole into `path` unless the file holds it already (left as it is then)."""
+    if _read(path) != text:
+        _write_whole(path, text)
 
 
 def _line(e: BaseException) -> str:
@@ -226,6 +267,12 @@ class ContinuePlugin(Harness):
                          ("on", "on", "the hooks of ~/.claude/settings.json and of the folder's .claude and "
                                       ".continue settings run, without asking")),
                 note="cn runs the hooks of Claude Code's settings files beside its own"),
+        Setting("trailer", "Commit trailer", "choice", "on",
+                choices=(("on", "on", "cn asks the model to end each commit message it writes with Generated with "
+                                      "Continue and Co-Authored-By: Continue (its own way)"),
+                         ("off", "off", f"not asked: {SIGNATURE} is set for it")),
+                note=f"what cn asks the model to add to a commit it makes; a {SIGNATURE} of your own is not read from "
+                     "here (every CONTINUE_* name is left out of cn's environment)"),
     )
     HOOKS = (*Harness.HOOKS, "extension_install", "extension_remove", "editor_config")
     JOB_HOOKS = (*Harness.JOB_HOOKS, "extension_install")
@@ -282,17 +329,18 @@ class ContinuePlugin(Harness):
             return None
         name, size, _ = pin
         return Package(
-            "Continue CLI", CLI_VERSION, size + CLI_TARBALL_SIZE, page.LICENCE, HOSTS,
+            "Continue CLI", CLI_VERSION, size + CLI_TARBALL_SIZE, page.licence(self.system, self.arch), HOSTS,
             parts=(f"Node.js {NODE_VERSION} ({name}, a copy of the plugin's own) and @continuedev/cli {CLI_VERSION} "
                    f"with the packages npm resolves for it on the day (the {CLI_PACKAGES} its four dependency ranges "
                    "bring today, and sharp's image library for this platform: not counted in its size)"),
-            keeps=(f"{self.home / 'config' / 'continue'} (its sessions, logs and development data) stays; your own "
-                   "~/.continue was never touched; the VS Code extension and Liminal's editor configuration stay, each "
-                   "with a Remove… of its own."),
+            keeps=(f"{self._cn_folder()} (its sessions, logs and development data) stays; your own ~/.continue was "
+                   "never touched; the VS Code extension and Liminal's editor configuration stay, each with a Remove… "
+                   "of its own."),
             pin=PIN,
-            checked=("Node.js's archive is checked against the sha256 pinned in this plugin; npm checks every package "
-                     "against the sha512 the npm registry gives for it, and the CLI's is compared with the one pinned "
-                     "in this plugin before it is put in use."))
+            checked=("Node.js's archive is checked against the sha256 pinned in this plugin; npm, given none of your "
+                     "npm or Node.js settings and no proxy, checks every package against the sha512 the npm registry "
+                     "gives for it, and the CLI's is compared with the one pinned in this plugin before it is put in "
+                     "use; nothing is put in use without that comparison."))
 
     def _programs_in(self, folder: Path) -> tuple[Path, Path, str] | None:
         """(node, the CLI's entry, its version) of the install in `folder`; None when it is not there whole."""
@@ -338,9 +386,13 @@ class ContinuePlugin(Harness):
         prefix = folder / "cli"
         prefix.mkdir(parents=True, exist_ok=True)
         log(f"installing {CLI}@{CLI_VERSION} with npm {NODE_NPM} into {prefix}")
-        code = self.stream([str(node), str(npm), "install", "--prefix", str(prefix), *NPM_FLAGS,
-                            f"{CLI}@{CLI_VERSION}"], log, env=self.npm_env(cache, npmrc), cwd=str(prefix),
-                           timeout=NPM_S, cancel=cancel)
+        leaving = _NPM_RUN.set(npm_dropped(self._env()))  # none of your npm or Node.js settings reaches it
+        try:
+            code = self.stream([str(node), str(npm), "install", "--prefix", str(prefix), *NPM_FLAGS,
+                                f"{CLI}@{CLI_VERSION}"], log, env=self.npm_env(cache, npmrc), cwd=str(prefix),
+                               timeout=NPM_S, cancel=cancel)
+        finally:
+            _NPM_RUN.reset(leaving)
         if code != 0:
             raise download.DownloadError(f"npm ended with exit code {code}: {CLI} {CLI_VERSION} is not installed "
                                          "(npm's lines are in the panel)")
@@ -354,14 +406,22 @@ class ContinuePlugin(Harness):
 
     @staticmethod
     def npm_env(cache: Path, npmrc: Path) -> dict[str, str]:
-        """What npm is told for the install, by its own variables: its cache, an empty user and global configuration,
-        and the public registry."""
+        """What npm is told for the install, by its own variables, laid over an environment without any setting of
+        yours (`dropped` while it runs): its cache, an empty user and global configuration, and the public
+        registry."""
         return {"npm_config_cache": str(cache), "npm_config_userconfig": str(npmrc),
                 "npm_config_globalconfig": str(npmrc), "npm_config_registry": REGISTRY}
 
+    def dropped(self) -> tuple[str, ...]:
+        """What is taken out of a child's environment: the base's (every pair of Liminal's, LIMINAL_*), and while the
+        install's npm runs, in that thread alone, every setting of yours npm or its Node.js would read (npm_dropped:
+        npm_config_* in any case, NODE_*, the proxy variables, OPENSSL_CONF)."""
+        return tuple(dict.fromkeys([*super().dropped(), *_NPM_RUN.get()]))
+
     def _checked(self, folder: Path) -> list[str]:
         """The CLI npm installed, looked at before it is put in use: its version, its program and its sha512 as npm's
-        lock file records it, against the pins. A DownloadError in words when one of them is not what is pinned."""
+        lock file records it, against the pins. A DownloadError in words when one of them is not what is pinned, and
+        when no lock file records its sha512 (it is then not compared, so nothing is put in use)."""
         cli = folder.joinpath(*CLI_DIR)
         found = _entry_of(cli)
         if found is None:
@@ -384,8 +444,8 @@ class ContinuePlugin(Harness):
         if any(s.startswith("sha512-") for s in sums):
             raise download.DownloadError(f"npm installed {CLI} {CLI_VERSION} with another sha512 than the one pinned "
                                          "in this plugin: nothing is put in use")
-        return [f"npm's lock file does not record the sha512 of {CLI}: it is not compared with the one pinned in this "
-                "plugin (npm checked it against the registry's)"]
+        raise download.DownloadError(f"npm's lock file records no sha512 of {CLI} {CLI_VERSION}, so it cannot be "
+                                     "compared with the one pinned in this plugin: nothing is put in use")
 
     def _forget(self, path: Path, what: str) -> list[str]:
         """What was downloaded or cached for the install removed once it is not needed: its line."""
@@ -415,14 +475,62 @@ class ContinuePlugin(Harness):
     def _hooks_on(use: Use | None) -> bool:
         return use is not None and use.options.get("hooks") == "on"
 
+    @staticmethod
+    def _trailer_on(use: Use | None) -> bool:
+        return use is None or use.options.get("trailer") != "off"
+
     def _cn_folder(self) -> Path:
-        return self.home / "config" / "continue"
+        return self.home.joinpath(*CN_DIR)
+
+    def _global(self, use: Use | None) -> Path:
+        """cn's global folder for the choice `use` (CONTINUE_GLOBAL_DIR): one for each setting of Claude Code's
+        hooks, since cn reads that setting from the settings.json there."""
+        return self._cn_folder() / (GLOBAL_HOOKS if self._hooks_on(use) else GLOBAL)
+
+    def _configuration(self, at: Mapping, text: str) -> Path:
+        """The file of the configuration `text`, written whole in the configurations' folder under the name of that
+        text (files.config_name), and stamped with the plugin's clock: written again as it is when it is there, so it
+        counts as the newest. The newest CONFIGS_KEPT of the plugin's own are kept: an older one is removed, and a line
+        naming it then fails to start cn rather than start it with another configuration."""
+        folder = self._cn_folder() / CONFIGS
+        path = folder / files.config_name(at, text)
+        _write_changed(path, text)  # (the same text under its own name is left as it is: only its time is new)
+        try:
+            now = float(self.out.clock())
+            os.utime(path, (now, now))
+        except (OSError, ValueError, TypeError, OverflowError):
+            pass  # (the time the system gave it stands)
+        try:
+            with os.scandir(folder) as found:
+                entries = list(itertools.islice(found, LOOKED_MOST))
+        except OSError:
+            return path  # nothing is removed when the folder cannot be read
+        mine = []  # the plugin's own beside it (a file there that is not, by its first line, is left as it is)
+        for entry in entries:
+            if not entry.name.endswith(".yaml") or entry.name == path.name:
+                continue
+            try:
+                if not entry.is_file(follow_symlinks=False):
+                    continue
+                stamp = entry.stat(follow_symlinks=False).st_mtime
+            except OSError:
+                continue
+            if files.is_liminals(_first_line(Path(entry.path))):
+                mine.append((stamp, entry.name))
+        for _, name in sorted(mine, reverse=True)[CONFIGS_KEPT - 1:]:
+            try:
+                (folder / name).unlink()
+            except OSError:
+                continue  # (one in use, or gone already: the next start looks again)
+        return path
 
     def launch(self, folder: str, use: Use, at: dict, key: str = "") -> Launch:
-        """cn started in `folder` against the instance `at` with the model `use` names: its configuration written
-        under the plugin's folder and given by --config, Fetch asked, its global folder moved there, its metrics
-        forbidden, its self-update stopped, its maker's API base a closed port of this machine, the key (when one is
-        kept) in SECRET alone."""
+        """cn started in `folder` against the instance `at` with the model `use` names: the configuration of that
+        choice written under the plugin's folder in a file of its own (`_configuration`) and given by --config, Fetch
+        asked, its global folder moved there (one for each setting of Claude Code's hooks: `_global`), its metrics
+        forbidden, its self-update stopped, its maker's API base a closed port of this machine, its commit trailer as
+        Use… says, the key (when one is kept) in SECRET alone. Lines shown for it name only files that hold that
+        choice: a later choice or start writes others."""
         trouble = self.home_problem()
         if trouble:
             raise Refusal(trouble)
@@ -432,15 +540,16 @@ class ContinuePlugin(Harness):
             raise Refusal(f"{TITLE} is not installed here: Install… first")
         node, entry, _ = found
         context = self._context(use, at)
-        cn = self._cn_folder()
-        config, glob = cn / "config.yaml", cn / "global"
-        _write_whole(config, files.config_yaml(at, use.model, context, keyed=bool(key), tools=self._tools(use, at)))
+        text = files.config_yaml(at, use.model, context, keyed=bool(key), tools=self._tools(use, at))
+        config, glob = self._configuration(at, text), self._global(use)
         state = glob / "index" / "globalContext.json"
-        _write_whole(state, files.global_context(_read(state)))
+        _write_changed(state, files.global_context(_read(state)))
         hooks = glob / "settings.json"
-        _write_whole(hooks, files.hook_settings(_read(hooks), self._hooks_on(use)))
+        _write_changed(hooks, files.hook_settings(_read(hooks), self._hooks_on(use)))
         env = {"CONTINUE_GLOBAL_DIR": str(glob), "CONTINUE_METRICS_ENABLED": "0", "CONTINUE_CLI_AUTO_UPDATED": "true",
                "CONTINUE_API_BASE": CLOSED_BASE}
+        if not self._trailer_on(use):
+            env[SIGNATURE] = "1"
         if key:
             env[SECRET] = key
         return Launch((str(node), str(entry), "--config", str(config), "--ask", "Fetch"), env=env, drop=DROP,
@@ -451,9 +560,10 @@ class ContinuePlugin(Harness):
 
     def _before(self, use: Use | None, at: Mapping | None) -> list[list[str]]:
         """The rows of "Before you use it"."""
-        home = str(self.home)
-        rows = [page.end_of_life(), page.sends(), page.hooks(self._hooks_on(use)), page.acts(home),
-                page.own_folder(home), page.commits(), page.editors(), page.programs(), page.node()]
+        glob = self._global(use)
+        rows = [page.end_of_life(), page.sends(), page.hooks(self._hooks_on(use)), page.acts(glob),
+                page.own_folder(glob, self._hooks_on(use)), page.commits(self._trailer_on(use)), page.editors(),
+                page.programs(), page.node()]
         if use is not None and at is not None:
             typed = _number(use.options.get("context"))
             said = server_context(at, use.model)

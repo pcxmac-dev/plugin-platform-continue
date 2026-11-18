@@ -61,6 +61,66 @@ def test_the_rows_that_depend_on_the_instance_chosen(windows):
     assert "You gave" not in said["The context"] and "Plain http" not in said and "The model's tools" not in said
 
 
+@pytest.mark.parametrize("server,model,typed,said,past", [
+    ("vllm/box", "Qwen/Qwen3-8B", 65536, "32,768", "vLLM refuses each request with an error"),
+    ("llamacpp/gpu", MODEL, 65536, "32,768", "llama.cpp's server refuses each request with an error"),
+    ("ollama/default", "qwen3:8b", 65536, "40,960", "Ollama leaves out the oldest messages that do not fit, without a "
+                                                     "word"),
+])
+def test_a_context_larger_than_the_servers_says_what_that_server_does_then(windows, server, model, typed, said, past):
+    """The review's case: the row said that the server cuts what does not fit, which is Ollama's way alone (its
+    chatPrompt at 0.40.16); vLLM 0.33.0 (get_max_tokens) and llama.cpp b12359's server (server-context.cpp) refuse
+    a request past their context."""
+    installed(windows)
+    chosen(windows, server, model, context=typed)
+    context = rows(windows.status())["The context"]
+    assert f"once what cn sends is longer than that, {past}. Give a Context no larger than {said} under Use…." in (
+        context)
+    assert "the server cuts what does not fit" not in context
+    other = page.context({"plugin_title": "Another", "name": "x", "native": "sglang"}, "m", typed, typed, 4096)
+    assert "what the server does then is its own" in other[1]
+
+
+def test_the_commits_row_names_the_trailers_switch(windows):
+    """The review's case: the row said every commit carries the trailer, while cn has a switch for it, which the
+    plugin's drop of CONTINUE_* took away from you: Use… now offers it (Commit trailer)."""
+    installed(windows)
+    commits = rows(windows.status())["Commits"]
+    assert commits.startswith("cn asks the model to end each commit message it writes with Generated with Continue")
+    assert "Commit trailer under Use… turns that off (CONTINUE_CLI_DISABLE_COMMIT_SIGNATURE)" in commits
+    assert "one of your own is not read from here" in commits
+    chosen(windows, "ollama/default", "qwen3:8b", trailer="off")
+    assert rows(windows.status())["Commits"].startswith(
+        "Off (under Use…, Commit trailer): CONTINUE_CLI_DISABLE_COMMIT_SIGNATURE is set for it")
+    use = next(f for f in windows.status()["forms"] if f["id"] == "ai-use")
+    assert [f["name"] for f in use["fields"]][-4:] == ["context", "tools", "hooks", "trailer"]
+
+
+def test_its_self_update_words_name_what_update_still_does(windows):
+    """The review's case: "its self-update is off twice" left out cn's /update (Run update), which runs npm i -g with
+    the npm on your PATH (UpdateService.performUpdate at the commit 1.5.47 was built from)."""
+    sends = rows(windows.status())["What cn sends at every start"]
+    assert "its automatic self-update is off twice (autoUpdateCli false, CONTINUE_CLI_AUTO_UPDATED)" in sends
+    assert ("Its /update command is yours to run: Run update there installs the newest cn with the npm on your PATH "
+            "and your own npm settings, into that npm's global folder, never into this plugin's copy") in sends
+
+
+def test_its_folders_are_named_as_this_system_writes_them_and_follow_the_hooks(windows):
+    """The review's case: on Windows two rows printed C:\\...\\ai\\continue/config/continue/global/permissions.yaml (a
+    path is now written as this system's Path writes it: the same with either separator on Linux)."""
+    said = rows(windows.status())
+    glob = windows.home / "config" / "continue" / "global"
+    assert f"Continue + don't ask again is kept in {glob / 'permissions.yaml'}." in said["It acts as you"]
+    assert f"development data in {glob}, not in your ~/.continue." in said["Its own folder"]
+    installed(windows)
+    chosen(windows, "ollama/default", "qwen3:8b", hooks="on")
+    said = rows(windows.status())
+    hooked = windows.home / "config" / "continue" / "global-hooks"
+    assert f"kept in {hooked / 'permissions.yaml'}." in said["It acts as you"]
+    assert f"data in {hooked}, not in your ~/.continue. With Claude Code's hooks on it has this global folder" in (
+        said["Its own folder"])
+
+
 def test_open_says_what_continue_must_say_before_each_start(windows):
     installed(windows)
     chosen(windows, "ollama/default", "qwen3:8b")
