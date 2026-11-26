@@ -75,7 +75,7 @@ from .constants import (CLI, CLI_DIR, CLI_INTEGRITY, CLI_PACKAGES, CLI_TARBALL_S
                         NODE_DIST, NODE_NPM, NODE_PROGRAM, NODE_VERSION, NPM_CLI, NPM_DROP, NPM_FLAGS, NPM_S, PIN,
                         REGISTRY, SECRET, SIGNATURE, TITLE, VSIX, VSIX_HOSTS, vsix_name, vsix_url)
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 LIBS_FLOOR = "1.62.0"  # pyproject's floor: the AI bases, the download and child pieces, Continue's mark in icons.js
 EDITOR_S = 30.0  # what the files said of VS Code and the editor is kept this long between two draws
 EDITOR_TABLE = "Editor extension"
@@ -282,6 +282,12 @@ class ContinuePlugin(Harness):
     # harness's (Harness.ASKS: serving and models_of; Harness.KEEPS: its choice under Use…)
     READ_HOOKS: tuple[str, ...] = ()
     SERVICE_HOOKS: tuple[str, ...] = ()
+    # Who may ask its own changes (0.1.1; liminal-libs 1.66.0's word, which liminal-platform 0.34.0 reads): its
+    # extension installed in VS Code or removed, and Liminal's configuration for the editor written or deleted, are
+    # asked only from its page, never by another plugin nor by an ask that names no one. Its own three alone: the names
+    # add up along the class line, so the harness's changes (an install, Use…, Open…: liminal-libs 1.99.0 says them
+    # on Harness) are the library's to say
+    PAGE_ONLY_HOOKS = ("extension_install", "extension_remove", "editor_config")
     INTERNAL_NOTES = (
         "A harness: the platform's object code asks its standard hooks (install, uninstall, use, open, command, "
         "ask_models); its own three act on VS Code's Continue extension and on ~/.continue/configs/liminal.yaml.",

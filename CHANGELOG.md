@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.1.1 (2026-11-25)
+
+Its own changes are asked only from the page (`PAGE_ONLY_HOOKS`, liminal-libs 1.66.0's word): the independent review's
+finding PLT-H1, the sweep of every plugin's hooks that followed it, and the review of that sweep (2026-11-25). The
+user, 2026-11-25, chose "Plugin releases": each plugin says which of its hooks only its page asks.
+
+- **What only the page asks**: `extension_install`, `extension_remove` and `editor_config`. Another plugin's ask of
+  one is refused (403), and so is an ask that names no asker; liminal-platform 0.34.0 refuses one over HTTP (401)
+  unless its login shows that you are at the page. A platform that holds no login asks them as before. The 401 rests
+  on the login's word that your browser is signed in, and a local login signs `secret` and `default` in with no
+  password, so a program on this PC can sign itself in and ask them still: a proof that a program cannot make is the
+  login's and the platform's to give, not this plugin's.
+- **Before**, the platform handed an ask of any program on this PC (`POST /api/machines/continue/ask` or `/job`, with
+  a header anyone can send and a Host the client chooses, no sign-in) straight to the hook it named, and a second
+  confirmation is an argument the asker sets. `extension_install` with `[true]` downloaded Continue's extension and
+  had VS Code install it; `extension_remove` with `[true]` had VS Code remove it; `editor_config` with `["write"]`
+  wrote Liminal's configuration into `~/.continue/configs/`, and with `["remove"]` deleted it.
+- **The harness's changes** (`install`, `uninstall`, `use`, `open`) are liminal-libs 1.99.0's to say, on `Harness`:
+  this plugin names its own three alone, and the names add up along the class line. On an older library those are
+  asked by anyone still.
+- **As before**: the harness's reads (`present`, `status`, `refresh`, `command`, `ask_models`) are asked by anyone;
+  this plugin adds none. The library floor stays 1.62.0: a library before 1.66.0 does not read the word, and
+  liminal-platform 0.34.0 reads it from the plugin itself.
+- Tests: `tests/test_who_asks.py`, through the library's own App over the stand-in VS Code and Open VSX: each of the
+  three refused to another plugin and to no one, nothing downloaded, VS Code's command not run, no file written; the
+  same three asked from the page, each done; the harness's reads answered to a plugin. A hook taken out of
+  `PAGE_ONLY_HOOKS` fails it. Skipped on a library before 1.66.0.
+
 ## 0.1.0 (2026-11-18)
 
 The first release: Continue as a harness of the platform's AI plugins (liminal-libs 1.62.0's `Harness`), drawn under

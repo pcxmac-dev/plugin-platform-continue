@@ -34,6 +34,15 @@ middleware between Continue and the rest of Liminal:
 `READ_HOOKS` is `()`: its three hooks change VS Code or one file of the editor's; the harness's reads (`command`,
 `ask_models`, `refresh`) stay its own. `INTERNAL_NOTES` says the rest for the Internal API tab (liminal-libs 1.63.0).
 
+Who may ask them (0.1.1; the sweep after the independent review's finding PLT-H1, 2026-11-25): its own three hooks are
+the plugin's `PAGE_ONLY_HOOKS` (liminal-libs 1.66.0's word). Another plugin's ask of one is refused, and
+liminal-platform 0.34.0 refuses one over HTTP unless its login shows that you are at the page. Before, any program on
+this PC could ask them with two headers and send the second confirmation itself: Continue's extension installed in
+your VS Code or removed from it, a file written into `~/.continue/configs/`. The harness's changes are liminal-libs
+1.99.0's to say (on `Harness`), and its reads are asked by anyone, as before. The platform's check rests on its
+login's word that your browser is signed in, and a local login signs `secret` and `default` in with no password: it
+does not stop a program on this PC that signs itself in.
+
 It is valid wherever it can serve anything: not installed is a fact on its page with Install… beside it. On a musl
 Linux, or a processor with no pinned build, it says why and offers no install.
 

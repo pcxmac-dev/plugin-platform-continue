@@ -55,5 +55,5 @@ def test_the_readme_says_what_the_builds_review_changed():
 
 def test_the_changelog_is_this_release():
     changelog = (HERE / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert changelog.startswith(f"# Changelog\n\n## {__version__} (2026-11-18)\n")
+    assert changelog.startswith(f"# Changelog\n\n## {__version__} (2026-11-25)\n")
     assert "Needs liminal-libs>=1.62.0." in changelog

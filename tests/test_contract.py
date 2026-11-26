@@ -70,7 +70,7 @@ def test_a_copy_the_registry_hands_out_shares_what_the_plugin_keeps():
 
 def test_its_version_is_pyprojects():
     project = tomllib.loads((HERE / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    assert module.__version__ == project["version"] == "0.1.0"
+    assert module.__version__ == project["version"] == "0.1.1"
     assert project["dependencies"] == ["liminal-libs>=1.62.0"]
     assert project["entry-points"]["liminal.providers"] == {"continue": "plugin_platform_continue"}
 
