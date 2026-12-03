@@ -36,7 +36,7 @@ These are installed by pip beside this package. None of them is included in this
 - **Visual Studio Code**'s `code` command, used to install and remove the extension: Microsoft's VS Code build is under the Microsoft Software License Terms (proprietary); Code - OSS and VSCodium are MIT. VS Code itself then asks the Visual Studio Marketplace about the extension, under its own terms.
 - Not a licence matter, but said on the plugin's page: cn sends a SHA-256 of the machine id to Continue's version host at every start.
 
-The model it talks to is served by a model-server plugin (Ollama, llama.cpp, vLLM, LMDeploy). Model weights carry their own licences, and some (Llama, Gemma, Qwen) restrict use: see that plugin's LICENSE.md and the model's own card.
+The model it talks to is served by a model-server plugin (Ollama, llama.cpp, vLLM, LMDeploy). Model weights carry their own licences, and some (Llama, Gemma, older Qwen releases) restrict use: see that plugin's LICENSE.md and the model's own card.
 
 None of this is shipped by Liminal. You install it, or the plugin installs it on your machine when you ask, and you accept its licence or terms. Liminal runs it as a separate program or talks to it through its API; nothing of it is copied into this repository or linked into its code. So its licence puts no requirement on this repository's code. It binds whoever installs, runs or redistributes that software.
 
