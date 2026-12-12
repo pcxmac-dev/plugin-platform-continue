@@ -8,6 +8,8 @@ import pytest
 from conftest import KEY, MODEL, chosen, installed, make, table
 from plugin_platform_continue import page
 
+pytestmark = pytest.mark.usefixtures("admin_page")
+
 ALWAYS = ["End of life", "What cn sends at every start", "Claude Code's hooks", "It acts as you", "Its own folder",
           "Commits", "The editors", "Programs it starts by itself", "Node.js"]
 
@@ -173,11 +175,11 @@ def test_its_api_facts_ask_nothing(windows):
 def test_a_library_older_than_its_floor_refuses_every_own_hook(windows, monkeypatch):
     import liminal_libs
 
-    monkeypatch.setattr(liminal_libs, "__version__", "1.61.2")
+    monkeypatch.setattr(liminal_libs, "__version__", "1.121.0")
     status = windows.status()
-    assert not status["valid"] and "needs liminal-libs 1.62.0 or newer" in status["why"]
+    assert not status["valid"] and "needs liminal-libs 1.121.1 or newer" in status["why"]
     for call in (lambda: windows.extension_install(True), lambda: windows.extension_remove(True),
                  lambda: windows.editor_config("write")):
         with pytest.raises(ValueError) as caught:
             call()
-        assert "needs liminal-libs 1.62.0 or newer" in str(caught.value)
+        assert "needs liminal-libs 1.121.1 or newer" in str(caught.value)

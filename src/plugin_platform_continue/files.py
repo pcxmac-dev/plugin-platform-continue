@@ -26,6 +26,8 @@ import json
 import re
 from typing import Mapping
 
+from liminal_libs import deployment
+
 from .constants import CONFIGS_KEPT, KEEP_ALIVE, SECRET
 
 MARK = "# Liminal's (plugin-platform-continue)"  # the first line of every file the plugin writes for Continue
@@ -52,9 +54,8 @@ def provider_of(at: Mapping) -> str:
 def base_of(at: Mapping) -> str:
     """The address config.yaml gives: Ollama's own base (cn adds /v1; the editor speaks Ollama's API there), else the
     instance's OpenAI-compatible address, ending in /v1."""
-    if provider_of(at) == "ollama":
-        return str(at.get("base") or "").rstrip("/") or str(at.get("openai") or "")
-    return str(at.get("openai") or "")
+    base = str(at.get("base") or "").rstrip("/") if provider_of(at) == "ollama" else ""
+    return deployment.check_setting("Continue model address", base or str(at.get("openai") or ""))
 
 
 def model_title(at: Mapping, model: str) -> str:
@@ -68,6 +69,8 @@ def config_yaml(at: Mapping, model: str, context: int, *, keyed: bool, tools: bo
     the tokens cn keeps the conversation within (its own budget; the editor tells Ollama it as num_ctx); `keyed`, a
     key is handed over in SECRET (the editor's file is never written with one); `tools`, the model is declared as
     calling tools. `editor`: the text of the editor's file, named "Liminal: <server> <model>"."""
+    deployment.check_setting("Continue configured model", model)
+    deployment.check_setting("Continue context", context)
     ollama = provider_of(at) == "ollama"
     server = f"{at.get('plugin_title') or at.get('plugin') or 'a model server'} / {at.get('name') or '?'}"
     lines = [EDITOR_MARK if editor else CN_MARK,
@@ -116,6 +119,7 @@ def _object(text: str | None) -> dict:
 def global_context(existing: str | None) -> str:
     """cn's index/globalContext.json with autoUpdateCli false, what else `existing` holds kept (none of it when it
     does not parse as a JSON object: cn would delete it)."""
+    deployment.check_setting("Continue saved global context", existing)
     data = _object(existing)
     data["autoUpdateCli"] = False
     return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
@@ -125,6 +129,7 @@ def hook_settings(existing: str | None, hooks_on: bool) -> str:
     """cn's own settings.json under its global folder: disableAllHooks true (every hook off: those of
     ~/.claude/settings.json and of the folder's .claude and .continue settings files too), or left out (`hooks_on`),
     what else `existing` holds kept."""
+    deployment.check_setting("Continue saved hook profile", existing)
     data = _object(existing)
     if hooks_on:
         data.pop("disableAllHooks", None)

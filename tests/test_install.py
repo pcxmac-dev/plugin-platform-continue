@@ -14,6 +14,8 @@ from conftest import ENV, HTTPS, Opener, chosen, cli_files, installed, make, nod
 from liminal_libs.machines import ai, download
 from plugin_platform_continue import constants, page
 
+pytestmark = pytest.mark.usefixtures("admin_page")
+
 # the figures as their makers publish them (figures/continue.md: Node.js's SHASUMS256.txt and a HEAD of each archive)
 FIGURES = {
     ("windows", "x64"): ("node-v20.20.2-win-x64.zip", 30283903,
@@ -120,7 +122,7 @@ def test_the_licence_is_accepted_in_a_second_confirmation_with_the_end_of_life_s
     assert caught.value.accept == "accept_licence"
     words = next(f for f in windows.status()["forms"] if f["id"] == "ai-install")["confirm"]["words"]
     assert "Continue is end of life" in words and "nodejs.org and registry.npmjs.org" in words
-    assert "checked against the sha256 pinned in this plugin" in words and "no administrator is asked" in words
+    assert "checked against the sha256 pinned in this plugin" in words and "requires a Liminal desktop admin" in words
     assert windows.out.opener.asked == [] and windows.out.streamer.ran == []
 
 
@@ -234,8 +236,8 @@ YOURS = {"npm_config_strict_ssl": "false", "NPM_CONFIG_GLOBAL": "true", "npm_con
 def test_npm_is_given_none_of_your_npm_or_node_settings(tmp_path, user, monkeypatch, project, system):
     """The review's case: every npm_config_* (in any case), NODE_*, proxy variable and OPENSSL_CONF in the platform's
     environment reached npm (TLS checks off, another registry, global mode, code loaded into npm). Now none does; npm's
-    own four are the plugin's, and what is no setting of npm's (GITHUB_TOKEN) is left as it is. cn, started later, is
-    started as before: the install's drop is the install's alone."""
+    own four are the plugin's. The base also leaves ambient credentials out of a child environment.
+    Commands pasted into a separate terminal still use that terminal's settings."""
     p = make(tmp_path, user, system, env={**ENV, **YOURS})
     top = constants.NODE_ARCHIVES[(system, "x64")][0].replace(".zip", "").replace(".tar.xz", "")
     data = node_archive(system, top)
@@ -250,7 +252,7 @@ def test_npm_is_given_none_of_your_npm_or_node_settings(tmp_path, user, monkeypa
     assert {n: env[n] for n in env if n.lower().startswith("npm_config_")} == {
         "npm_config_cache": str(p.home / "downloads" / "npm-cache"), "npm_config_userconfig": npmrc,
         "npm_config_globalconfig": npmrc, "npm_config_registry": "https://registry.npmjs.org/"}
-    assert env["GITHUB_TOKEN"] == "gh-kept-as-in-your-terminal" and "PATH" in env
+    assert "GITHUB_TOKEN" not in env and "PATH" in env
     chosen(p, "ollama/default", "qwen3:8b")
     lines = p.command(str(project))["lines"]
     assert not any("NODE_OPTIONS" in line for line in lines)  # cn's terminal keeps yours, as before

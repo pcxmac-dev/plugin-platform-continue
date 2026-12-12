@@ -1,4 +1,4 @@
-"""`python -m plugin_platform_continue ...`: the plugin from the command line (the platform's page asks the same hooks).
+"""The command interface requires a verified desktop admin request. A standalone shell supplies no proof.
 
 `status` prints the status as the page gets it; `command [FOLDER]` the lines that start cn against what Use… chose
 (nothing is started; the folder kept from the last Open… when none is given); `install` and `uninstall` change what
@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import json
 import sys
+
+from liminal_libs.apps import asking
 
 from . import MACHINE, Refusal
 
@@ -78,6 +80,9 @@ def main(argv: list[str] | None = None, machine=None, app=None) -> int:
             return said(plugin.extension_remove(accept_removal=force))
         if what == "editor" and len(rest) == 1 and rest[0] in ("write", "remove"):
             return said(plugin.editor_config(rest[0]))
+    except asking.AskRefused:
+        print("refused: use the Continue page in Platform with a verified desktop admin session", file=sys.stderr)
+        return 1
     except Refusal as e:
         accepting = getattr(e, "accept", None)
         print(f"refused: {e}" + (" (--force accepts it)" if accepting else ""), file=sys.stderr)

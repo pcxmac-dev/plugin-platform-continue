@@ -1,35 +1,28 @@
-"""Who may ask the plugin's own changes (0.1.1; the sweep after the review's finding PLT-H1, 2026-11-25). The platform
-hands an ask from any program on this PC to a plugin's hook, so the plugin says its own three are asked only from its
-page (PAGE_ONLY_HOOKS, as liminal-libs 1.66.0's apps/asking.py and liminal-platform 0.34.0 read them): Continue's
-extension installed in VS Code or removed from it, and Liminal's configuration for the editor written or deleted.
-Another plugin's ask of one is refused, and so is an ask that names no one: nothing is downloaded, VS Code's command
-is not run and no file is written. The page's ask does each as before. The harness's reads are answered to anyone. It
-names its own three alone: the harness's base says its own (liminal-libs 1.99.0), and the names add up along the
-class line.
+"""D61 admin proof does not replace the audience check on Continue's editor actions.
 
-Asked through the library's own App (its ask names who asks as the platform's does), over this suite's stand-ins
-(conftest.py): nothing is run, installed or downloaded for real, and its guard fails a test that reaches out."""
+Exercise the library's App with a verified admin request. Only its page may install or remove the extension and
+write or delete the editor configuration. Other plugins can still request reads inside that admin request.
+"""
 from __future__ import annotations
 
 import json
 
 import pytest
 
-pytest.importorskip("liminal_libs.apps.asking", reason="no hook is asked only from its page before liminal-libs 1.66.0")
+from conftest import Pairs, make, serving
+from liminal_libs import internal
+from liminal_libs.apps import App, asking
+from liminal_libs.machines.harness import Harness
+from liminal_libs.machines.plugin import MachinePlugin
+from plugin_platform_continue import MACHINE, ContinuePlugin, constants
+from test_editor import CODE_WINDOWS, code_does, vsix_pinned
 
-from liminal_libs import internal  # noqa: E402 - after the skip, as each of these
-from liminal_libs.apps import App, asking  # noqa: E402
-from liminal_libs.machines.harness import Harness  # noqa: E402
-from liminal_libs.machines.plugin import MachinePlugin  # noqa: E402
-
-from plugin_platform_continue import MACHINE, ContinuePlugin, constants  # noqa: E402
-from conftest import HTTPS, Pairs, make, serving  # noqa: E402
-from test_editor import CODE_WINDOWS, code_does, vsix_pinned  # noqa: E402
+pytestmark = pytest.mark.usefixtures("admin")
 
 TARGET = "win32-x64"  # the extension's package for the stand-in VS Code
 CHANGES = ("extension_install", "extension_remove", "editor_config")  # what it adds to the harness's changes
-READS = ("present", "status", "refresh", "command", "ask_models")  # the harness's reads: it adds none
-BASES = tuple(getattr(Harness, "PAGE_ONLY_HOOKS", ()))  # the base's own (liminal-libs 1.99.0's; none before)
+READS = ("present", "status", "refresh", "command", "ask_models", "api_facts")
+BASES = Harness.PAGE_ONLY_HOOKS
 ASKS = {  # each change as an ask, its second confirmation said: an argument the asker sets
     "extension_install": (True,),
     "extension_remove": (True,),
@@ -95,17 +88,14 @@ def attached(tmp_path, user, monkeypatch):
                                                 "folder": "", "options": {}})
     data = b"PK a stand-in package " * 100
     vsix_pinned(monkeypatch, TARGET, data)
-    stored = (HTTPS + f"openvsx.eclipsecontent.org/Continue/continue/{TARGET}/2.0.0/"
-              f"Continue.continue-2.0.0@{TARGET}.vsix")  # where Open VSX sends it on to (302)
-    p.out.opener.moves[constants.vsix_url(TARGET)] = stored
-    p.out.opener.files[stored] = data
+    p.out.opener.files[constants.vsix_url(TARGET)] = data
     p.out.streamer.does = code_does(user, TARGET)
     yield app, neighbour, p, user / ".continue" / "configs" / "liminal.yaml"
     for plugin in (neighbour, serves, p):
         app.detach(plugin.name)
 
 
-def test_its_own_changes_are_said_to_be_asked_only_from_its_page_and_the_harnesss_reads_by_anyone():
+def test_admin_still_needs_the_page_for_changes_but_can_request_reads_from_a_plugin():
     assert ContinuePlugin.PAGE_ONLY_HOOKS == CHANGES and set(ASKS) == set(CHANGES)  # its own alone, each named here
     assert set(internal.page_only(MACHINE)) == {*BASES, *CHANGES}  # what the platform reads: the base's with them
     assert internal.plugin_only(MACHINE) == ()

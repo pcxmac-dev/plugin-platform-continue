@@ -68,8 +68,9 @@ EXTENSION_VERSION = "2.0.0"
 EXTENSION_PUBLISHED = "2026-06-19"
 EXTENSION_PRERELEASE = "2.1.0"  # the Marketplace's pre-release channel: never installed from here
 EXTENSION_LICENCE = "Apache-2.0 (Continue Dev, Inc.)."
-OPEN_VSX = "https://open-vsx.org/api/Continue/continue/"  # its packages there: <target>/2.0.0/file/<name>
-VSIX_HOSTS = ("openvsx.eclipsecontent.org",)  # where Open VSX sends a download on to (302, read by HEAD)
+# The package host previously reached through the Open VSX redirect. Fetch the pinned file in one request.
+OPEN_VSX = "https://openvsx.eclipsecontent.org/Continue/continue/"
+VSIX_HOSTS = ("openvsx.eclipsecontent.org",)
 # its package for each VS Code platform: (size in bytes, sha256), as Open VSX's downloadSizes and .sha256 files say
 # and the Marketplace's VsixSha256 agrees (darwin's are left out: no macOS here)
 VSIX = {
@@ -85,7 +86,7 @@ CODE_S = 600.0  # seconds VS Code's command is given at the most
 
 def vsix_url(target: str) -> str:
     """The extension's package for `target` (win32-x64) on Open VSX."""
-    return f"{OPEN_VSX}{target}/{EXTENSION_VERSION}/file/Continue.continue-{EXTENSION_VERSION}@{target}.vsix"
+    return f"{OPEN_VSX}{target}/{EXTENSION_VERSION}/Continue.continue-{EXTENSION_VERSION}@{target}.vsix"
 
 
 def vsix_name(target: str) -> str:

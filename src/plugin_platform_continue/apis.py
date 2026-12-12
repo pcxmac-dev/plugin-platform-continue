@@ -172,8 +172,8 @@ VSCODE = Api(
              covered="none by itself for an extension installed from a file"),
     ),
     calls=(
-        Call(f"GET {OPEN_VSX}<target>/{EXTENSION_VERSION}/file/Continue.continue-{EXTENSION_VERSION}@<target>.vsix",
-             "its package for this platform, sent on to openvsx.eclipsecontent.org", "Its packages",
+        Call(f"GET {OPEN_VSX}<target>/{EXTENSION_VERSION}/Continue.continue-{EXTENSION_VERSION}@<target>.vsix",
+             "its package for this platform, directly from the Open VSX package host", "Its packages",
              used="Install… (Editor extension), as a job, checked against the pinned sha256", docs=OPEN_VSX_PAGE),
         Call("code --install-extension FILE.vsix --force", "the package installed for this user", "Install",
              used="Install… (Editor extension)", docs=VSCODE_DOCS + "command-line", writes=True),

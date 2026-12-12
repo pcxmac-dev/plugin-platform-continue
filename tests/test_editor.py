@@ -1,5 +1,5 @@
 """The editor: VS Code's command and Continue's extension found by their files; the extension installed as a job (its
-package for this platform downloaded from Open VSX through its redirect, checked against the pinned sha256, VS Code's
+package for this platform downloaded directly from Open VSX, checked against the pinned sha256, VS Code's
 command word for word) and removed (asked twice); each refusal in its words (no code, Windows' code under WSL, VS Code's
 remote server, 2.0.0 there already, no package pinned, a path cmd.exe would read, the licence not accepted); a cancel;
 Liminal's configuration for the editor written with its mark, never with a key and never over a file of another's,
@@ -17,6 +17,8 @@ from conftest import HTTPS, chosen, make
 from liminal_libs import mounts
 from liminal_libs.machines import ai
 from plugin_platform_continue import constants, editor
+
+pytestmark = pytest.mark.usefixtures("admin_page")
 
 DATA = Path(__file__).resolve().parent / "data"
 CODE_WINDOWS = "C:\\Users\\you\\AppData\\Local\\Programs\\Microsoft VS Code\\bin\\code.cmd"
@@ -103,7 +105,7 @@ def test_the_package_for_each_vs_code_platform(system, machine, musl, target):
 def test_the_packages_pins_are_the_registries_figures():
     assert constants.VSIX["win32-x64"] == (74469463, "d681aca70f24e1a3b9adea8d9bbe4d24d954ae74f71c7b648ed589e53dc8354b")
     assert constants.VSIX["linux-x64"] == (79836678, "e06893353f943dd4ed87d5438474d77ea850e6033abdf2c0694e42cb754c4c22")
-    assert constants.vsix_url("win32-x64") == (HTTPS + "open-vsx.org/api/Continue/continue/win32-x64/2.0.0/file/"
+    assert constants.vsix_url("win32-x64") == (HTTPS + "openvsx.eclipsecontent.org/Continue/continue/win32-x64/2.0.0/"
                                                "Continue.continue-2.0.0@win32-x64.vsix")
     assert constants.VSIX_HOSTS == ("openvsx.eclipsecontent.org",)
 
@@ -116,17 +118,14 @@ def test_the_extension_is_installed_from_its_checked_package(tmp_path, user, mon
     data = b"PK a stand-in package " * 100
     vsix_pinned(monkeypatch, target, data)
     url = constants.vsix_url(target)
-    stored = (HTTPS + f"openvsx.eclipsecontent.org/Continue/continue/{target}/2.0.0/"
-              f"Continue.continue-2.0.0@{target}.vsix")  # where Open VSX sends it on to (302)
-    p.out.opener.moves[url] = stored
-    p.out.opener.files[stored] = data
+    p.out.opener.files[url] = data
     p.out.streamer.does = code_does(user, target)
     refused = refusal(lambda: p.extension_install())
     assert refused.accept == "accept_licence" and p.out.opener.asked == []  # nothing before the licence
     answer = p.extension_install(accept_licence=True)
     assert answer["ok"], answer
     assert answer["said"].startswith("Continue for VS Code 2.0.0 installed in VS Code (")
-    assert p.out.opener.asked == [url, stored]
+    assert p.out.opener.asked == [url]
     vsix = p.home / "downloads" / f"continue-2.0.0-{target}.vsix"
     ran, = p.out.streamer.ran
     assert ran["argv"] == [code, "--install-extension", str(vsix), "--force"] and ran["timeout"] == 600.0
@@ -143,6 +142,7 @@ def test_the_install_says_vs_code_then_asks_its_gallery_by_itself(tmp_path, user
     ignored: microsoft/vscode, read 2026-11-18); the words named Open VSX alone."""
     p = make(tmp_path, user, "windows", found={"code": CODE_WINDOWS})
     form = next(f for f in p.status()["forms"] if f["id"] == "continue-extension")
+    assert "Requires a Liminal desktop admin" in form["note"]
     assert ("VS Code itself then asks its gallery (the Visual Studio Marketplace, for Microsoft's VS Code) for the "
             "extension's details, as it does after any install from a file.") in form["confirm"]["words"]
     from plugin_platform_continue.apis import VSCODE

@@ -20,6 +20,8 @@ from liminal_libs.machines import harness, windows as machines_windows
 from liminal_libs.machines.children import PLACEHOLDER
 from plugin_platform_continue import constants, files
 
+pytestmark = pytest.mark.usefixtures("admin_page")
+
 DATA = Path(__file__).resolve().parent / "data"
 ROWS = (("ollama/default", "qwen3:8b", "ollama.yaml"), ("llamacpp/gpu", MODEL, "llamacpp.yaml"),
         ("vllm/box", "Qwen/Qwen3-8B", "vllm.yaml"))
@@ -85,7 +87,9 @@ def test_the_command_and_its_environment_on_windows_with_a_desktop(windows, proj
     node = folder / "node" / "node.exe"
     entry = folder / "cli" / "node_modules" / "@continuedev" / "cli" / "dist" / "cn.js"
     command = [str(node), str(entry), "--config", str(config), "--ask", "Fetch"]
-    assert made["argv"] == console.hold_command(command)
+    keep = ("CONTINUE_GLOBAL_DIR", "CONTINUE_METRICS_ENABLED", "CONTINUE_CLI_AUTO_UPDATED", "CONTINUE_API_BASE",
+            constants.SECRET)
+    assert made["argv"] == console.hold_command(command, keep=keep)
     assert config.read_text(encoding="utf-8") == (DATA / "llamacpp.yaml").read_text(encoding="utf-8")
     assert made["cwd"] == str(project) and made["creationflags"] == harness.NEW_CONSOLE | harness.BREAKAWAY
     assert env["CONTINUE_GLOBAL_DIR"] == str(windows.home / "config" / "continue" / "global")
@@ -95,7 +99,7 @@ def test_the_command_and_its_environment_on_windows_with_a_desktop(windows, proj
     for name in DROPPED_NAMES:
         if name != "CONTINUE_API_BASE":
             assert name not in env, name
-    assert env["GITHUB_TOKEN"] == "gh-kept-as-in-your-terminal"  # what it does not name reaches it, as in your terminal
+    assert "GITHUB_TOKEN" not in env
     assert constants.SIGNATURE not in env  # Commit trailer on, cn's own way, by default
     assert KEY not in " ".join(made["argv"]) and KEY not in every_file(windows) and KEY not in json.dumps(answer)
 

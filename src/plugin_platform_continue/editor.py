@@ -26,6 +26,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Mapping
 
+from liminal_libs import deployment
+
 from . import files
 from .constants import EXTENSION_VERSION, VSIX
 
@@ -58,18 +60,20 @@ class Editor:
 
 def user_home(env: Mapping[str, str], system: str) -> Path:
     """The user's home folder as `env` says it (USERPROFILE on Windows, HOME on Linux), else Python's word."""
-    named = str(env.get("USERPROFILE" if system == "windows" else "HOME") or "").strip()
-    return Path(named) if named else Path.home()
+    value = env.get("USERPROFILE" if system == "windows" else "HOME", "")
+    named = str(deployment.check_setting("Continue user home", value) or "").strip()
+    return deployment.check_setting("Continue user folder", Path(named) if named else Path.home())
 
 
 def extensions_folder(env: Mapping[str, str], home: Path) -> Path:
     """VS Code's extensions folder: VSCODE_EXTENSIONS when it is set, else ~/.vscode/extensions."""
-    named = str(env.get("VSCODE_EXTENSIONS") or "").strip()
+    named = str(deployment.check_setting("VS Code extensions setting", env.get("VSCODE_EXTENSIONS", "")) or "").strip()
     return Path(named).expanduser() if named else home / ".vscode" / "extensions"
 
 
 def code_problem(path: str, system: str, foreign: Callable[[str], bool]) -> str:
     """"" or why VS Code's command found at `path` is not used from here, in words."""
+    deployment.check_setting("VS Code program", path)
     if not path:
         return "VS Code's command (code) is not on PATH here"
     if system == "linux":
@@ -102,6 +106,7 @@ def _numbers(version: str) -> tuple[int, ...]:
 def find_extension(folder: Path) -> tuple[str, str]:
     """The Continue extension installed in `folder`: (its version, its folder), the newest of those VS Code has not
     marked obsolete; ("", "") for none."""
+    deployment.check_setting("VS Code extensions folder", folder)
     try:
         with os.scandir(folder) as found:
             entries = sorted(itertools.islice(found, LOOKED_MOST), key=lambda e: e.name)
@@ -134,6 +139,7 @@ def find_extension(folder: Path) -> tuple[str, str]:
 
 def config_state(path: Path) -> tuple[str, str]:
     """The editor's configuration file: ("absent", ""), ("liminal", its name: line's value) or ("foreign", "")."""
+    deployment.check_setting("Continue editor profile", path)
     try:
         with open(path, encoding="utf-8-sig") as f:
             first = f.readline()
@@ -156,13 +162,14 @@ def config_state(path: Path) -> tuple[str, str]:
 def look(env: Mapping[str, str], system: str, which: Callable, foreign: Callable[[str], bool]) -> Editor:
     """What the files say now (Editor): nothing is run and nothing is asked over the network."""
     home = user_home(env, system)
+    deployment.check_setting("VS Code search path", env.get("PATH", ""))
     try:
         code = str(which("code") or "")
     except Exception:  # noqa: BLE001 - a PATH that cannot be read finds nothing
         code = ""
     extensions = extensions_folder(env, home)
     version, path = find_extension(extensions)
-    continue_home = home / ".continue"
+    continue_home = deployment.check_setting("Continue editor folder", home / ".continue")
     config = continue_home / "configs" / CONFIG_NAME
     state, name = config_state(config)
     try:

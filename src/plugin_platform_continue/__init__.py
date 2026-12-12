@@ -5,13 +5,13 @@ their respective code"; "also remote connection to instances if possible"; 2026-
 extension, both end of life, their final builds installed, configured against one instance of an inference plugin's
 and opened in a folder you give.
 
-A harness (liminal_libs.machines.harness.Harness, liminal-libs 1.62.0): the middleware of its kind between Continue and
+A harness (liminal_libs.machines.harness.Harness, liminal-libs 1.121.1): the middleware of its kind between Continue and
 the platform. Its standard interface is the base's, which the platform's object code asks (Install…, Uninstall…, Use…,
-Open…, Command…, Ask…); what it adds of its own are three hooks for VS Code's extension and the editor's configuration
-file. It asks the inference plugins what they serve through the platform (`serving`, `models_of`), never by their
+Open…, Command…, Ask…). It adds three editor actions and declares the API card read separately.
+It asks the inference plugins what they serve through the platform (`serving`, `models_of`), never by their
 objects, and no plugin asks it anything.
 
-- Install (a job, its size and licence said first, the licence accepted in a second confirmation; no administrator):
+- Install (a desktop admin job, its size and licence said first, the licence accepted in a second confirmation):
   Node.js 20.20.2's archive for this system from nodejs.org, checked against the sha256 pinned here, unpacked into
   <the platform's folder>/ai/continue/app/1.5.47/node (a copy of the plugin's own, never on PATH); then its npm installs
   @continuedev/cli 1.5.47 into app/1.5.47/cli (no scripts, no audit, no fund message, no update notice, its cache in
@@ -53,21 +53,26 @@ import itertools
 import json
 import os
 import platform as py_platform
+import subprocess
 import threading
+from dataclasses import replace
+from functools import wraps
 from pathlib import Path
 from typing import Mapping
 
-from liminal_libs import mounts
+from liminal_libs import deployment, mounts
+from liminal_libs.apps import asking
+from liminal_libs.apps.authorization import Unauthorized
 from liminal_libs.machines import children, download
 from liminal_libs.machines.ai import ACCEPT_LICENCE, ACCEPT_REMOVAL, DOWNLOADS, Installed, Package, Refusal, Setting
-from liminal_libs.machines.ai import exactly
+from liminal_libs.machines.ai import PLATFORM_DIR_VAR, exactly
 from liminal_libs.machines.children import Launch
 from liminal_libs.machines.download import Source
 from liminal_libs.machines.harness import CHOOSE, NO_APP, Harness, HarnessRun, Use
 from liminal_libs.machines.terminal import Cancelled
 from liminal_libs.machines.world import size_words
 
-from . import editor, files, page
+from . import downloads, editor, files, page
 from .apis import APIS, CN, NODE, VSCODE
 from .constants import (CLI, CLI_DIR, CLI_INTEGRITY, CLI_PACKAGES, CLI_TARBALL_SIZE, CLI_VERSION, CLOSED_BASE,
                         CN_DIR, CODE_S, CONFIGS, CONFIGS_KEPT, CONTEXT_MAX, CONTEXT_MIN, DROP, EXTENSION,
@@ -75,8 +80,8 @@ from .constants import (CLI, CLI_DIR, CLI_INTEGRITY, CLI_PACKAGES, CLI_TARBALL_S
                         NODE_DIST, NODE_NPM, NODE_PROGRAM, NODE_VERSION, NPM_CLI, NPM_DROP, NPM_FLAGS, NPM_S, PIN,
                         REGISTRY, SECRET, SIGNATURE, TITLE, VSIX, VSIX_HOSTS, vsix_name, vsix_url)
 
-__version__ = "0.1.1"
-LIBS_FLOOR = "1.62.0"  # pyproject's floor: the AI bases, the download and child pieces, Continue's mark in icons.js
+__version__ = "0.2.0"
+LIBS_FLOOR = "1.121.1"
 EDITOR_S = 30.0  # what the files said of VS Code and the editor is kept this long between two draws
 EDITOR_TABLE = "Editor extension"
 BEFORE_TABLE = "Before you use it"
@@ -195,17 +200,20 @@ def _button(form: str, title: str, values: Mapping | None = None, why: str = "")
 
 def _entry_of(cli: Path) -> tuple[Path, str] | None:
     """The file bin.cn names in the CLI's package.json, and the CLI's version; None when it is not there whole."""
+    deployment.check_setting("Continue CLI folder", cli)
     manifest = _json(cli / "package.json")
     if not isinstance(manifest, dict):
         return None
     named = manifest.get("bin")
     named = named.get("cn") if isinstance(named, dict) else named
+    deployment.check_setting("Continue manifest entry", named)
     if not isinstance(named, str) or not named.strip():
         return None
     parts = named.replace("\\", "/").split("/")
     if named.startswith(("/", "\\")) or ".." in parts or ":" in named:
         return None
     entry = cli.joinpath(*[p for p in parts if p and p != "."])
+    deployment.check_setting("Continue CLI entry", entry)
     return (entry, str(manifest.get("version") or "")) if entry.is_file() else None
 
 
@@ -232,6 +240,27 @@ def server_tools(at: Mapping, model: str):
     return said if isinstance(said, bool) else None
 
 
+def _guarded(hook):
+    """Direct calls (including the CLI) need the same request and audience as Platform dispatch."""
+    @wraps(hook)
+    def guarded(self, *args, **kwargs):
+        asking.check(self, hook.__name__)
+        return hook(self, *args, **kwargs)
+    return guarded
+
+
+def _check_command(argv, cwd) -> None:
+    deployment.check_setting("Continue program", argv[0] if argv else "")
+    deployment.check_setting("Continue arguments", tuple(argv[1:]))
+    deployment.check_setting("Continue working folder", cwd)
+
+
+def _start_program(argv, **kwargs):
+    """Recheck the complete command after Harness adds its console helper and any Linux terminal."""
+    _check_command(argv, kwargs.get("cwd"))
+    return subprocess.Popen(argv, **kwargs)
+
+
 class ContinueRun(HarnessRun):
     """Continue's run state, beside a harness's: what the files said of VS Code and the editor, and when; the stop of
     the extension's install under way."""
@@ -249,6 +278,7 @@ class ContinuePlugin(Harness):
 
     name = NAME
     title = TITLE
+    version = __version__
     about = page.ABOUT
     order = 522  # the harnesses: OpenCode 520, Aider 521, Continue 522
     ICON = "continuedev"  # Continue's hexagon of three folded chevrons (liminal-libs 1.62.0's icons.js)
@@ -274,13 +304,16 @@ class ContinuePlugin(Harness):
                 note=f"what cn asks the model to add to a commit it makes; a {SIGNATURE} of your own is not read from "
                      "here (every CONTINUE_* name is left out of cn's environment)"),
     )
-    HOOKS = (*Harness.HOOKS, "extension_install", "extension_remove", "editor_config")
+    HOOKS = (*Harness.HOOKS, "extension_install", "extension_remove", "editor_config", "api_facts")
     JOB_HOOKS = (*Harness.JOB_HOOKS, "extension_install")
     CANCEL_HOOKS = (*Harness.CANCEL_HOOKS, "extension_install")
-    # What it says of the interface it shares (read by name by the Internal API tab of liminal-libs 1.63.0): no read and
-    # no service of its own (its three hooks change VS Code or one file of the editor's); what it asks and keeps is the
-    # harness's (Harness.ASKS: serving and models_of; Harness.KEEPS: its choice under Use…)
-    READ_HOOKS: tuple[str, ...] = ()
+    # Platform also authorizes api_facts independently. These reads inspect the desktop installation,
+    # its profile or its model servers. Command writes launch files even when no window opens.
+    READ_HOOKS = ("api_facts",)
+    SPAWNS_USER_PROGRAM_HOOKS = ("status", "refresh", "command", "ask_models", "api_facts",
+                                 "extension_install", "extension_remove", "editor_config")
+    # Harness already flags the Node download. cn sends on startup and models_of asks an inference plugin.
+    FETCHES_URL_HOOKS = ("open", "ask_models", "extension_install")
     SERVICE_HOOKS: tuple[str, ...] = ()
     # Who may ask its own changes (0.1.1; liminal-libs 1.66.0's word, which liminal-platform 0.34.0 reads): its
     # extension installed in VS Code or removed, and Liminal's configuration for the editor written or deleted, are
@@ -297,7 +330,102 @@ class ContinuePlugin(Harness):
 
     def __init__(self, outside=None, *, machine: str | None = None, musl: bool | None = None):
         super().__init__(outside)
+        self.out = replace(self.out,
+                           opener=downloads.public_opener if self.out.opener is None else self.out.opener,
+                           popen=_start_program if self.out.popen is None else self.out.popen)
         self._machine, self._musl = machine, musl  # a test's stand-ins: this machine's processor, a musl Linux
+
+    install = _guarded(Harness.install)
+    uninstall = _guarded(Harness.uninstall)
+    open = _guarded(Harness.open)
+    command = _guarded(Harness.command)
+
+    def _login(self):
+        # App.attach owns the login reference. Never consult it or fall back to saved variables when hosted.
+        if deployment.hosted():
+            raise Unauthorized("Continue is unavailable in hosted mode", 403)
+        return super()._login()
+
+    @property
+    def home(self) -> Path:
+        # The base can inspect the workspace while resolving a default.
+        named = self.out.home if self.out.home is not None else self._env().get(PLATFORM_DIR_VAR, "")
+        deployment.check_setting("Continue home setting", named)
+        return deployment.check_setting("Continue home folder", super().home)
+
+    def fetch(self, source: Source, folder=None, **kwargs) -> Path:
+        """Check before the downloader inspects even a complete cached file or a resumable part."""
+        deployment.check_setting("Continue archive address", source.url)
+        target = self.home / DOWNLOADS if folder is None else folder
+        deployment.check_setting("Continue download folder", target)
+        return super().fetch(source, target, **kwargs)
+
+    def stream(self, argv, log=None, *, cwd=None, **kwargs) -> int:
+        """The final npm and VS Code commands, including the default working directory."""
+        _check_command(argv, cwd)
+        return super().stream(argv, log, cwd=cwd, **kwargs)
+
+    def use(self, server, model, *values) -> dict:
+        """Choose the server, model and profile for the next start."""
+        asking.check(self, "use")
+        deployment.check_setting("Continue server", server)
+        deployment.check_setting("Continue model", model)
+        deployment.check_setting("Continue options", values)
+        return super().use(server, model, *values)
+
+    def ask_models(self, server) -> dict:
+        """Ask the selected inference plugin for the models its instance serves."""
+        asking.check(self, "ask_models")
+        deployment.check_setting("Continue model query", server)
+        return super().ask_models(server)
+
+    def pair(self, variable: str) -> str:
+        value = super().pair(variable)
+        if variable == self.variable("use"):
+            deployment.check_setting("Continue saved profile", value)
+        return value
+
+    def keep_pair(self, variable: str, text: str | None) -> str:
+        if variable == self.variable("use"):
+            deployment.check_setting("Continue profile to save", text)
+        return super().keep_pair(variable, text)
+
+    def _kept(self) -> tuple[Use | None, str]:
+        use, trouble = super()._kept()
+        if use is not None:
+            deployment.check_setting("Continue saved server", use.server)
+            deployment.check_setting("Continue saved model", use.model)
+            deployment.check_setting("Continue saved options", use.options)
+            deployment.check_setting("Continue saved folder", use.folder)
+        return use, trouble
+
+    def _served(self, fresh: bool = False) -> tuple[list[dict], list[str]]:
+        asking.check(self, "status")
+        rows, notes = super()._served(fresh)
+        for plugin in rows:
+            for row in plugin["instances"]:
+                deployment.check_setting("Continue server base", row.get("base", ""))
+                deployment.check_setting("Continue OpenAI address", row.get("openai", ""))
+        return rows, notes
+
+    def _ready(self, folder, *, opening: bool) -> tuple[Use, dict, str]:
+        deployment.check_setting("Continue requested folder", folder)
+        return super()._ready(folder, opening=opening)
+
+    def _folder(self, given) -> str:
+        deployment.check_setting("Continue project folder", given)
+        return super()._folder(given)
+
+    def _terminal(self):
+        deployment.check_setting("Continue terminal path", self._env().get("PATH", ""))
+        found = super()._terminal()
+        if found is not None:
+            deployment.check_setting("Continue terminal program", found[0])
+        return found
+
+    def _window(self, launch: Launch, folder: str, token: str = "") -> tuple[int | None, str]:
+        _check_command(launch.argv, launch.cwd or folder)
+        return super()._window(launch, folder, token)
 
     # -- this system ---------------------------------------------------------------------------------------------------
     @property
@@ -348,9 +476,19 @@ class ContinuePlugin(Harness):
                      "gives for it, and the CLI's is compared with the one pinned in this plugin before it is put in "
                      "use; nothing is put in use without that comparison."))
 
+    def install_form(self, pkg: Package, have: Installed | None) -> dict:
+        form = super().install_form(pkg, have)
+        # The base describes OS elevation. Liminal still requires an admin session.
+        notice = "requires a Liminal desktop admin, without OS elevation"
+        for part, field in ((form, "note"), (form["confirm"], "words")):
+            part[field] = part[field].replace("no administrator is asked", notice)
+        return form
+
     def _programs_in(self, folder: Path) -> tuple[Path, Path, str] | None:
         """(node, the CLI's entry, its version) of the install in `folder`; None when it is not there whole."""
+        deployment.check_setting("Continue install folder", folder)
         node = folder.joinpath(*NODE_PROGRAM[self.system])
+        deployment.check_setting("Continue Node program", node)
         found = _entry_of(folder.joinpath(*CLI_DIR))
         if not node.is_file() or found is None:
             return None
@@ -366,10 +504,12 @@ class ContinuePlugin(Harness):
 
     def yours(self) -> str:
         """A cn on your PATH ("": none), looked up by name: never run, read, configured, replaced or removed."""
+        deployment.check_setting("Continue search path", self._env().get("PATH", ""))
         try:
-            return str(self.out.which("cn") or "")
+            found = str(self.out.which("cn") or "")
         except Exception:  # noqa: BLE001 - a PATH that cannot be read finds nothing
             return ""
+        return deployment.check_setting("Continue PATH program", found)
 
     def install_into(self, log, cancel) -> list[str]:
         pin = self._node_pin()
@@ -378,18 +518,20 @@ class ContinuePlugin(Harness):
         name, size, sha256 = pin
         folder = self.building(PIN)
         archive = self.fetch(Source(NODE_DIST + name, name, size, sha256), log=log, cancel=cancel)
-        self.unpack(archive, folder / "node", log=log, cancel=cancel, strip=1)
+        into = deployment.check_setting("Continue Node folder", folder / "node")
+        self.unpack(archive, into, log=log, cancel=cancel, strip=1)
         node, npm = folder.joinpath(*NODE_PROGRAM[self.system]), folder.joinpath(*NPM_CLI[self.system])
         for what, path in (("node", node), ("npm-cli.js", npm)):
+            deployment.check_setting("Continue installer program", path)
             if not path.is_file():
                 raise download.DownloadError(f"{name} holds no {what} where Node.js's packaging puts it "
                                              f"({path.relative_to(folder).as_posix()}): nothing is installed")
         if cancel():
             raise Cancelled("cancelled before npm ran")
-        npmrc = self.home / "config" / "npmrc"
+        npmrc = deployment.check_setting("Continue npm profile", self.home / "config" / "npmrc")
         _write_whole(npmrc, "")  # npm's user and global configuration: empty, so no setting of yours reaches it
         cache = self.home / DOWNLOADS / "npm-cache"
-        prefix = folder / "cli"
+        prefix = deployment.check_setting("Continue npm prefix", folder / "cli")
         prefix.mkdir(parents=True, exist_ok=True)
         log(f"installing {CLI}@{CLI_VERSION} with npm {NODE_NPM} into {prefix}")
         leaving = _NPM_RUN.set(npm_dropped(self._env()))  # none of your npm or Node.js settings reaches it
@@ -415,8 +557,11 @@ class ContinuePlugin(Harness):
         """What npm is told for the install, by its own variables, laid over an environment without any setting of
         yours (`dropped` while it runs): its cache, an empty user and global configuration, and the public
         registry."""
+        deployment.check_setting("Continue npm cache", cache)
+        deployment.check_setting("Continue npm configuration", npmrc)
+        registry = deployment.check_setting("Continue npm registry", REGISTRY)
         return {"npm_config_cache": str(cache), "npm_config_userconfig": str(npmrc),
-                "npm_config_globalconfig": str(npmrc), "npm_config_registry": REGISTRY}
+                "npm_config_globalconfig": str(npmrc), "npm_config_registry": registry}
 
     def dropped(self) -> tuple[str, ...]:
         """What is taken out of a child's environment: the base's (every pair of Liminal's, LIMINAL_*), and while the
@@ -455,6 +600,7 @@ class ContinuePlugin(Harness):
 
     def _forget(self, path: Path, what: str) -> list[str]:
         """What was downloaded or cached for the install removed once it is not needed: its line."""
+        deployment.check_setting("Continue cleanup path", path)
         if not os.path.lexists(path):
             return []
         try:
@@ -491,14 +637,15 @@ class ContinuePlugin(Harness):
     def _global(self, use: Use | None) -> Path:
         """cn's global folder for the choice `use` (CONTINUE_GLOBAL_DIR): one for each setting of Claude Code's
         hooks, since cn reads that setting from the settings.json there."""
-        return self._cn_folder() / (GLOBAL_HOOKS if self._hooks_on(use) else GLOBAL)
+        folder = self._cn_folder() / (GLOBAL_HOOKS if self._hooks_on(use) else GLOBAL)
+        return deployment.check_setting("Continue global folder", folder)
 
     def _configuration(self, at: Mapping, text: str) -> Path:
         """The file of the configuration `text`, written whole in the configurations' folder under the name of that
         text (files.config_name), and stamped with the plugin's clock: written again as it is when it is there, so it
         counts as the newest. The newest CONFIGS_KEPT of the plugin's own are kept: an older one is removed, and a line
         naming it then fails to start cn rather than start it with another configuration."""
-        folder = self._cn_folder() / CONFIGS
+        folder = deployment.check_setting("Continue configurations folder", self._cn_folder() / CONFIGS)
         path = folder / files.config_name(at, text)
         _write_changed(path, text)  # (the same text under its own name is left as it is: only its time is new)
         try:
@@ -537,6 +684,8 @@ class ContinuePlugin(Harness):
         forbidden, its self-update stopped, its maker's API base a closed port of this machine, its commit trailer as
         Use… says, the key (when one is kept) in SECRET alone. Lines shown for it name only files that hold that
         choice: a later choice or start writes others."""
+        deployment.check_setting("Continue launch folder", folder)
+        deployment.check_setting("Continue launch profile", use)
         trouble = self.home_problem()
         if trouble:
             raise Refusal(trouble)
@@ -553,13 +702,14 @@ class ContinuePlugin(Harness):
         hooks = glob / "settings.json"
         _write_changed(hooks, files.hook_settings(_read(hooks), self._hooks_on(use)))
         env = {"CONTINUE_GLOBAL_DIR": str(glob), "CONTINUE_METRICS_ENABLED": "0", "CONTINUE_CLI_AUTO_UPDATED": "true",
-               "CONTINUE_API_BASE": CLOSED_BASE}
+               "CONTINUE_API_BASE": deployment.check_setting("Continue API base", CLOSED_BASE)}
         if not self._trailer_on(use):
             env[SIGNATURE] = "1"
         if key:
             env[SECRET] = key
-        return Launch((str(node), str(entry), "--config", str(config), "--ask", "Fetch"), env=env, drop=DROP,
-                      secret=(SECRET,) if key else ())
+        argv = (str(node), str(entry), "--config", str(config), "--ask", "Fetch")
+        _check_command(argv, folder)
+        return Launch(argv, env=env, drop=DROP, secret=(SECRET,) if key else ())
 
     def open_words(self, use: Use, at: Mapping) -> str:
         return page.open_words(self._hooks_on(use))
@@ -605,6 +755,9 @@ class ContinuePlugin(Harness):
         """Its Main: the harness's (its install, Use…, Open…, Command…, the model servers), "Before you use it", its
         editor's table and forms, its facts, and Continue's end of life as its problem. Nothing is run and nothing is
         asked over the network."""
+        # The base retries a failed status by probing the install. Refuse without triggering that fallback.
+        if why := asking.refusal(self, "status"):
+            return {"present": True, "valid": False, "why": why}
         out = super().status()
         if out.get("applies") is False or not out.get("valid", True):
             return out
@@ -623,12 +776,15 @@ class ContinuePlugin(Harness):
     def refresh(self) -> dict:
         """What is installed here, VS Code and the editor's configuration looked at again now, and what the model
         servers serve asked again at the next draw: a read, nothing is changed."""
+        asking.check(self, "refresh")
         with self._rt.editor_lock:
             self._rt.editor = None
         return super().refresh()
 
     def api_facts(self) -> dict:
+        """Report the desktop installation and current choice for the External API tab."""
         try:
+            asking.check(self, "api_facts")
             have, use, state = self.installed(), self.use_kept(), self._editor()
         except Exception:  # noqa: BLE001 - what it learned is extra: its page is drawn without it
             return {}
@@ -660,6 +816,7 @@ class ContinuePlugin(Harness):
     # -- the editor ----------------------------------------------------------------------------------------------------
     def _editor(self, fresh: bool = False) -> editor.Editor:
         """What the files say of VS Code and the editor's configuration, kept EDITOR_S (`fresh`: looked at now)."""
+        asking.check(self, "status")
         now = self.out.clock()
         with self._rt.editor_lock:
             kept = self._rt.editor
@@ -707,13 +864,14 @@ class ContinuePlugin(Harness):
         (code --install-extension <the file> --force). Refused in words before its first line: VS Code's command not
         here (or another system's), no package pinned for this platform, 2.0.0 installed already, an install under
         way, and its licence not accepted yet (a Refusal naming accept_licence, asked as a second confirmation)."""
+        asking.check(self, "extension_install")
         self._usable_now()
         state = self._editor(fresh=True)
         why = self._install_why(state)
         if why:
             raise Refusal(why)
         target, source = self._vsix()
-        vsix = self.home / DOWNLOADS / source.name
+        vsix = deployment.check_setting("Continue extension package", self.home / DOWNLOADS / source.name)
         if self.system == "windows" and editor.batch(state.code):
             bad = editor.cmd_unsafe(str(vsix))
             if bad:
@@ -781,6 +939,7 @@ class ContinuePlugin(Harness):
         twice; your ~/.continue stays. Refused in words: VS Code's command not here (or another system's), Continue
         not installed in VS Code, its install under way, and the removal not accepted yet (a Refusal naming
         accept_removal)."""
+        asking.check(self, "extension_remove")
         self._usable_now()
         state = self._editor(fresh=True)
         if state.code_problem:
@@ -836,6 +995,7 @@ class ContinuePlugin(Harness):
         it is started against, in ~/.continue/configs/liminal.yaml, which the extension offers in its configuration
         picker) or deleted ("remove"); nothing else of Continue's is touched. Refused in words: nothing chosen, a
         server with a key, ~/.continue on another system's drive, and a file there that is not Liminal's."""
+        asking.check(self, "editor_config")
         self._usable_now()
         word = str(what if what is not None else "").strip().lower()
         if word not in ("write", "remove"):
@@ -853,6 +1013,7 @@ class ContinuePlugin(Harness):
             raise Refusal(f"{state.config} is not Liminal's: it is left as it is")
         context = self._context(use, at)
         text = files.config_yaml(at, use.model, context, keyed=False, tools=self._tools(use, at), editor=True)
+        deployment.check_setting("Continue editor write", state.config)
         try:
             _write_whole(state.config, text)
         finally:
@@ -869,6 +1030,7 @@ class ContinuePlugin(Harness):
             raise Refusal(f"{state.config} is not there: there is nothing to remove")
         if now != "liminal":
             raise Refusal(f"{state.config} is not Liminal's: it is left as it is")
+        deployment.check_setting("Continue editor removal", state.config)
         try:
             state.config.unlink()
         finally:
@@ -937,7 +1099,7 @@ class ContinuePlugin(Harness):
                                          "checked against the sha256 pinned in this plugin")
             forms.append({"id": "continue-extension", "hook": "extension_install", "job": True, "submit": "Review",
                           "title": f"Install {EXTENSION_TITLE} {EXTENSION_VERSION}",
-                          "note": "For you alone, by VS Code's own command: no administrator is asked.",
+                          "note": "Requires a Liminal desktop admin. VS Code installs it for this user alone.",
                           "fields": [{"name": ACCEPT_LICENCE, "type": "accept",
                                       "title": f"Accept {EXTENSION_TITLE}'s licence?", "yes": "Accept and install",
                                       "words": f"{EXTENSION_LICENCE} Accepted, {EXTENSION_TITLE} {EXTENSION_VERSION} "

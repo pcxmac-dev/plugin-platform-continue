@@ -1,6 +1,6 @@
 """The plugin conforms to the class contract (plugin API 2.2): liminal_libs.sources.conformance, read from the plugin
 alone (nothing runs). A harness of the platform's AI plugins, drawn among the harnesses after OpenCode and Aider, its
-icon Continue's own mark; its hooks the harness's and its own three; what it declares of the interface it shares."""
+icon Continue's own mark, with the harness hooks, editor actions and API facts."""
 from __future__ import annotations
 
 import ast
@@ -31,28 +31,27 @@ def test_the_plugin_conforms_to_the_class_contract():
 
 
 def test_its_icon_is_its_makers_mark_drawn_by_the_library():
-    """Continue's hexagon of three folded chevrons, in liminal-libs' icons.js from 1.62.0, the plugin's floor."""
-    assert release(module.LIBS_FLOOR) == (1, 62, 0) == release(module.MACHINE.LIBS_FLOOR)
-    assert release(liminal_libs.__version__) >= (1, 62, 0)
+    """Continue's hexagon of three folded chevrons, in liminal-libs' icons.js from 1.62.0."""
+    assert release(module.LIBS_FLOOR) == (1, 121, 1) == release(module.MACHINE.LIBS_FLOOR)
+    assert release(liminal_libs.__version__) >= (1, 121, 1)
     drawn = set(re.findall(r"^\s*([a-z]+):\s*'", (STATIC / "icons.js").read_text(encoding="utf-8"), re.M))
     assert module.MACHINE.ICON == "continuedev" and "continuedev" in drawn
 
 
-def test_its_hooks_are_the_harnesses_and_its_own_three():
+def test_its_hooks_include_the_harness_editor_actions_and_api_facts():
     p = module.MACHINE
     assert set(p.interface()["hooks"]) == {"present", "status", "refresh", "install", "uninstall", "use", "open",
                                           "command", "ask_models", "extension_install", "extension_remove",
-                                          "editor_config"}
+                                          "editor_config", "api_facts"}
     assert "terminal" not in p.HOOKS and "check" not in p.HOOKS and p.STEPS == ()
     assert p.JOB_HOOKS == ("install", "extension_install") and p.CANCEL_HOOKS == ("install", "extension_install")
     assert {"setup", "run", "instances", "scan", "settings"}.isdisjoint(p.interface()["hooks"])
 
 
 def test_what_it_declares_of_the_interface_it_shares():
-    """Read by name by the Internal API tab (liminal-libs 1.63.0): its own reads and services (none: its three hooks
-    change VS Code or one file of the editor's), what it asks and keeps (the harness's), and its notes."""
+    """The Internal API tab includes the separate API read, the harness's requests, its saved choice and notes."""
     p = module.MACHINE
-    assert p.READ_HOOKS == () and p.SERVICE_HOOKS == ()
+    assert p.READ_HOOKS == ("api_facts",) and p.SERVICE_HOOKS == ()
     assert Harness.READ_HOOKS == ("command", "ask_models")  # the base's, which stay its own
     assert [row[1] for row in p.ASKS] == ["serving", "models_of"]
     assert p.KEEPS == ((p.variable("use"), p.KEEPS[0][1]),) and p.variable("use") == "LIMINAL_AI_CONTINUE_USE"
@@ -70,8 +69,9 @@ def test_a_copy_the_registry_hands_out_shares_what_the_plugin_keeps():
 
 def test_its_version_is_pyprojects():
     project = tomllib.loads((HERE / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    assert module.__version__ == project["version"] == "0.1.1"
-    assert project["dependencies"] == ["liminal-libs>=1.62.0"]
+    assert module.__version__ == project["version"] == module.MACHINE.version == "0.2.0"
+    assert project["dependencies"] == ["liminal-libs>=1.121.1"]
+    assert "LIMINAL_LIB_REF: v1.121.1" in (HERE / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     assert project["entry-points"]["liminal.providers"] == {"continue": "plugin_platform_continue"}
 
 

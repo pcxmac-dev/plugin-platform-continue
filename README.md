@@ -14,9 +14,23 @@ commit is of 2026-07-21. These are its final builds: `@continuedev/cli` 1.5.47 (
 `Continue.continue` 2.0.0 (2026-06-19). No fix, security fixes included, will come. The plugin says so in its line
 under the title, as its problem, first in "Before you use it" and in every install's confirmation.
 
+## Who can use Continue
+
+Continue 0.2.0 requires `liminal-libs>=1.121.1`. Use the Continue page in Platform with a **verified desktop admin**
+session. Under D61, hosted deployments refuse access even to admins. The `present` hook can still report whether the
+plugin is available without inspecting the installation.
+
+Platform checks each request with Login. The check covers status, refresh, API facts, model queries and command
+previews as well as changes. A preview writes configuration files. The plugin also checks programs, arguments,
+folders, profiles and addresses when it uses them, including defaults and saved choices. A job checks the current
+deployment again when it runs.
+
+The page alone can request installation, removal, Use…, Open… and the three editor changes. A page marker or a
+confirmation cannot establish admin rights. The licence and removal confirmations still apply.
+
 ## What it is
 
-A harness (`liminal_libs.machines.harness.Harness`, liminal-libs 1.62.0, on the AI base `machines/ai.py`), drawn under
+A harness (`liminal_libs.machines.harness.Harness`, on the AI base `machines/ai.py`), drawn under
 the platform's AI plugins, Harnesses (`SECTION = "ai"`, `GROUP = "harness"`, `order = 522`, after OpenCode and Aider),
 its icon Continue's own mark (`continuedev`, the hexagon of three folded chevrons, in the library's icons.js). It is
 middleware between Continue and the rest of Liminal:
@@ -24,32 +38,25 @@ middleware between Continue and the rest of Liminal:
 - **its standard interface** is the harness's, the same for the three harnesses, which the platform's object code asks:
   `present`, `status`, `refresh`, `install`, `uninstall` (AiPlugin's), `use`, `open`, `command`, `ask_models`
   (Harness's);
-- **its own** are three hooks, each a change confirmed on its page: `extension_install(accept_licence=False,
-  log=None)` (a job the page can cancel), `extension_remove(accept_removal=False)` and `editor_config(what)`;
+- **its own hooks** include the `api_facts` read and three changes confirmed on its page. These are
+  `extension_install(accept_licence=False, log=None)` (a cancellable job),
+  `extension_remove(accept_removal=False)` and `editor_config(what)`.
 - **it asks** the inference plugins through the platform, never by their objects: `serving` (what each serves) and
   `models_of` (Ask…), as `Harness.ASKS` declares; no plugin asks it anything (`SERVICE_HOOKS = ()`);
 - **it keeps** one pair through the login, `LIMINAL_AI_CONTINUE_USE` (what Use… chose: `Harness.KEEPS`), and reads
   the key of a model server's instance by the variable its `serving` row names, only to start a window.
-
-`READ_HOOKS` is `()`: its three hooks change VS Code or one file of the editor's; the harness's reads (`command`,
-`ask_models`, `refresh`) stay its own. `INTERNAL_NOTES` says the rest for the Internal API tab (liminal-libs 1.63.0).
-
-Who may ask them (0.1.1; the sweep after the independent review's finding PLT-H1, 2026-11-25): its own three hooks are
-the plugin's `PAGE_ONLY_HOOKS` (liminal-libs 1.66.0's word). Another plugin's ask of one is refused, and
-liminal-platform 0.34.0 refuses one over HTTP unless its login shows that you are at the page. Before, any program on
-this PC could ask them with two headers and send the second confirmation itself: Continue's extension installed in
-your VS Code or removed from it, a file written into `~/.continue/configs/`. The harness's changes are liminal-libs
-1.99.0's to say (on `Harness`), and its reads are asked by anyone, as before. The platform's check rests on its
-login's word that your browser is signed in, and a local login signs `secret` and `default` in with no password: it
-does not stop a program on this PC that signs itself in.
 
 It is valid wherever it can serve anything: not installed is a fact on its page with Install… beside it. On a musl
 Linux, or a processor with no pinned build, it says why and offers no install.
 
 ## Install, update and uninstall
 
-Install… is a job with its size, hosts and licence said first and the licence accepted in a second confirmation. It
-asks no administrator. Into `<the platform's folder>/ai/continue` (on this PC `...\store\data\platform\ai\continue`):
+Install… shows the size, hosts and licence before asking you to accept the licence. The job installs under
+`<the platform's folder>/ai/continue` without asking for OS elevation.
+
+For the Node.js archive and the VS Code extension package, `egress.safe_fetch` pins each connection to a public
+address. The downloader refuses redirects, bounds the stream by the pinned size, checks the digest and closes
+the response. npm, VS Code and cn make their own requests, described below.
 
 1. Node.js 20.20.2's archive for this system from `nodejs.org/dist/v20.20.2/` (Windows: `node-v20.20.2-win-x64.zip`,
    30,283,903 bytes, or `-win-arm64.zip`; Linux: `node-v20.20.2-linux-x64.tar.xz`, 26,169,540 bytes, or
@@ -141,16 +148,15 @@ Then `node <cli>/dist/cn.js --config <that file> --ask Fetch` is started in your
 - `LIMINAL_SERVER_KEY` = the instance's key, when one is kept: handed over here alone, never on the command line, in a
   file, a log or an answer.
 
-Dropped from its environment: every pair of Liminal's and every `LIMINAL_*` name (the base), and the hosted providers'
-and the tools' own variables (`DROP`: `ANTHROPIC_*`, `OPENAI_*`, `GEMINI_*`, `OLLAMA_*`, `OTEL_*`, `CONTINUE_*` and the
-rest). What it does not name reaches it as in your own terminal (a `GITHUB_TOKEN`, cloud credentials), and a kept key
-sits in its environment, where a command its agent runs can read it.
+When Platform starts a program, the library allows only selected desktop variables such as `PATH` and the user's
+home folder through to the child. It excludes inherited credentials such as `GITHUB_TOKEN`. The plugin adds the
+variables above for cn. A command the agent runs can read the model server key from that environment.
 
-Open… on Windows with a desktop opens a console window of its own (CREATE_NEW_CONSOLE, held by `python -m
-liminal_libs.console hold` so you can read how it ended; closing it ends cn). Anywhere else (Linux, a WSL
-distribution, a platform without a desktop) and on Command… the answer is the lines to paste into a terminal of yours
-(PowerShell's or sh's): they unset what is dropped, set the variables, change to the folder and start cn, the key as
-the placeholder `<the key kept for it>` for you to type.
+Open… starts cn in a console window on Windows with a desktop or in a supported terminal on Linux with a display.
+The helper `liminal_libs.console hold` keeps the window open so you can read how cn ended. Where no window can open,
+and on Command…, the plugin shows lines to paste into PowerShell or sh, with a placeholder for the key.
+Pasted commands run in your shell's environment. They unset the listed Liminal, provider and tool variables,
+but other credentials in that shell can still reach cn.
 
 ## Before you use it
 
@@ -205,8 +211,8 @@ extensions folder (`VSCODE_EXTENSIONS`, else `~/.vscode/extensions`), one VS Cod
 
 - **Install Continue for VS Code…** (a job, the licence asked a second time): its package for this VS Code's platform
   (`win32-x64` 74,469,463 bytes, `win32-arm64`, `linux-x64` 79,836,678, `linux-arm64`, `linux-armhf`, `alpine-x64` on a
-  musl x64 Linux) downloaded from Open VSX (`open-vsx.org/api/Continue/continue/<target>/2.0.0/file/...`, sent on to
-  `openvsx.eclipsecontent.org`), checked against the sha256 pinned here (the same both Open VSX and the Visual Studio
+  musl x64 Linux) downloaded directly from `openvsx.eclipsecontent.org/Continue/continue/<target>/2.0.0/...`
+  and checked against the sha256 pinned here (the same both Open VSX and the Visual Studio
   Marketplace publish for it), then `code --install-extension <the file> --force`. VS Code itself then asks its
   gallery (the Visual Studio Marketplace, for Microsoft's VS Code) for the extension's details, as it does after any
   install from a file (its `InstallExtensionInProfileTask` calls `updateMetadata`, which asks the gallery and ignores
@@ -244,9 +250,8 @@ python -m plugin_platform_continue status | command [FOLDER] | install [--force]
     | extension-install [--force] | extension-remove [--force] | editor write|remove
 ```
 
-The same hooks as the page; `--force` accepts what the page asks a second time. The model servers are those the
-installed inference plugins hold, asked directly as the platform would ask them (`Lent`). On Linux the login keeps a
-pair only until the platform restarts (liminal-libs' `EnvironmentLogin`): the page says so.
+The standalone CLI cannot supply Login's verified request. These commands refuse access from a plain shell.
+`--force` accepts a confirmation only. Use the Continue page in Platform for authorized requests.
 
 ## Decisions taken in this build, and departures from the plans
 
@@ -282,7 +287,8 @@ findings 24 to 29 and 35), which bind them:
   through tools.
 - **The refusals of a folder on another system's drive and of a stopped instance** are the base's (A-revisions S1),
   not the plugin's own.
-- **`READ_HOOKS = ()` and `SERVICE_HOOKS = ()`** are declared; `ASKS` and `KEEPS` are the harness's.
+- **`READ_HOOKS = ("api_facts",)`** lets Platform authorize the API card read separately. `SERVICE_HOOKS` is empty.
+  `ASKS` and `KEEPS` are the harness's.
 - `VERIFIED` is 2026-11-18, the day the links were read again (the plan named 2026-11-16).
 
 After the build's review (2026-11-18), before it landed:
@@ -332,16 +338,16 @@ own clicks on their platform after it lands:
    `provider: openai` as written; that cn's request to `api.continue.dev` still gets an answer, and what it names.
 6. `code --install-extension <the file> --force` installs the package without a question (it comes from a file, not
    signed by the Marketplace's way), VS Code leaves it un-updated, and `code --uninstall-extension Continue.continue`
-   removes it; the extension's folder is named `continue.continue-2.0.0-<platform>`; Open VSX still sends the download
-   on to `openvsx.eclipsecontent.org`; what VS Code's own ask of its gallery after the install sends and gets (the
-   version of VS Code here may differ from the source read).
+   removes it. The direct Open VSX package URL comes from the previously recorded redirect destination.
+   A live run would confirm that it still serves the pinned file, that the extension's folder is named
+   `continue.continue-2.0.0-<platform>` and what VS Code's own request to its gallery sends and receives.
 7. The extension offers `~/.continue/configs/liminal.yaml` in its configuration picker, and speaks Ollama's own API at
    its base with `contextLength` as `num_ctx`.
 8. On Windows on arm64 under an x64 Python, the archives chosen by Python's word for the processor (x64) run there.
 
 ## Tests
 
-`python -m pytest -q` (the library 1.62.0 on the path). Nothing in them starts a process, opens a socket or reaches the
+`python -m pytest -q` (liminal-libs 1.121.1 on the path). Nothing in them starts a process or reaches the
 network: a guard as the library's own (`tests/conftest.py`) fails a test that does; PATH, the platform, the login, http,
 npm, VS Code's command, a window's process and the clock are stand-ins; Node's archive and the extension's package are
 small ones made by the tests, pinned for that run. `test_contract.py` (the class contract, its icon, hooks and
@@ -349,3 +355,4 @@ declarations, no name imported and left unused), `test_apis.py` (the cards and t
 (npm's environment with every setting of yours left out, a lock without the CLI's sha512, the licence for each
 platform), `test_launch.py` (golden texts in `tests/data/`; lines shown for one server keep starting cn with it, the
 newest configurations kept), `test_page.py`, `test_editor.py`, `test_main.py`, `test_readme.py`.
+The D61 tests exercise the hook permissions, saved and default settings, and public download handling with stand-ins.

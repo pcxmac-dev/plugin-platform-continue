@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from conftest import App, MODEL, chosen, installed, make
 from plugin_platform_continue.__main__ import Lent, main
+
+pytestmark = pytest.mark.usefixtures("admin_page")
 
 
 def test_status_prints_the_page_and_ends_0(tmp_path, user, capsys):

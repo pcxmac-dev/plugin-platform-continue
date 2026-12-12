@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0 (2026-12-12)
+
+- D61 requires a verified desktop admin for Continue actions, installer jobs, status, refresh, model queries,
+  command previews and the separate `api_facts` read. Hosted deployments refuse these requests. The page-only
+  restrictions and confirmations still apply. The standalone CLI cannot authorize itself with `--force`.
+- Check programs, arguments, folders, profiles, model contexts and addresses at use, including restored choices
+  and defaults. Child processes inherit only the library's allowed desktop variables.
+- Fetch the pinned Node.js archive and VS Code extension through `egress.safe_fetch` with bounded streams and
+  no redirects. The extension now comes directly from the Open VSX package host.
+- Requires `liminal-libs>=1.121.1`. CI uses that release. No dependency was added.
+
 ## 0.1.1 (2026-11-25)
 
 Its own changes are asked only from the page (`PAGE_ONLY_HOOKS`, liminal-libs 1.66.0's word): the independent review's

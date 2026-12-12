@@ -53,7 +53,16 @@ def test_the_readme_says_what_the_builds_review_changed():
     assert "Proxies and certificate authorities of your own are left out of this version" in readme
 
 
+def test_desktop_admin_and_download_limits_are_documented():
+    readme = words("README.md")
+    for said in ("verified desktop admin", "hosted deployments refuse access", "standalone CLI cannot supply",
+                 "`--force` accepts a confirmation only", "`egress.safe_fetch`", "refuses redirects",
+                 "openvsx.eclipsecontent.org/Continue/continue/", "Pasted commands run in your shell's environment"):
+        assert said in readme
+
+
 def test_the_changelog_is_this_release():
     changelog = (HERE / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert changelog.startswith(f"# Changelog\n\n## {__version__} (2026-11-25)\n")
-    assert "Needs liminal-libs>=1.62.0." in changelog
+    assert changelog.startswith(f"# Changelog\n\n## {__version__} (2026-12-12)\n")
+    latest = changelog.split("\n## ", 2)[1]
+    assert "liminal-libs>=1.121.1" in latest and "D61" in latest

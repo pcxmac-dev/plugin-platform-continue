@@ -9,7 +9,7 @@ drops (the hosted providers', Liminal's, npm's) shows through. Nothing is instal
 The stand-ins the plugin is driven with, all through the library's Outside: the platform (`App`: three inference
 plugins' `serving` rows, as in the library's harness tests: a found Ollama without a key, a llama.cpp instance with a
 key and one stopped, a remote vLLM over plain http whose model says nothing of its tools), the login (`Pairs`), the
-http of a download (`Opener`: the pinned addresses' bytes, a redirect to the host a release is stored on), a streamed
+http of a download (`Opener`: the pinned packages' bytes), a streamed
 command (`Streamer`: npm and VS Code's command, each doing to the disk what the real one would), a window's process
 (`Popen`), PATH (`Which`) and the clock. Archives are made here, small, in the layout of the real ones; a test that
 downloads one pins its own sum and size in place of the real figures for that run (`pinned`).
@@ -30,11 +30,13 @@ from pathlib import Path
 
 import pytest
 
-from liminal_libs import mounts
+from liminal_libs import deployment, mounts
+from liminal_libs.apps import App as Frame, asking
 from liminal_libs.apps.authorization import Login, Unauthorized, pair_name, variable_name
+from liminal_libs.logbook.pytest_plugin import no_saved_variables
 from liminal_libs.machines.ai import Outside
 from liminal_libs.machines.endpoint import Reply
-from plugin_platform_continue import ContinuePlugin, constants
+from plugin_platform_continue import MACHINE, ContinuePlugin, constants
 
 try:
     import requests  # noqa: F401 - imported before any guard: urllib3's own check binds a socket when first imported
@@ -86,6 +88,8 @@ def _dropped_here(name: str) -> bool:
 
 @pytest.fixture(autouse=True)
 def no_outside(monkeypatch, tmp_path):
+    no_saved_variables(monkeypatch)
+    monkeypatch.setattr(deployment, "_mode", "desktop")
     reached: list[str] = []
 
     def refuse(what):
@@ -105,11 +109,53 @@ def no_outside(monkeypatch, tmp_path):
         if _dropped_here(name):
             monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("LIMINAL_PLATFORM_DIR", str(tmp_path / "platform-dir"))
+    monkeypatch.setenv("LIMINAL_LOG_DIR", str(tmp_path / "log"))
+    monkeypatch.setenv("LIMINAL_LOG_PINNED", "1")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     yield reached
     assert not reached, f"the test reached the outside for real: {reached}"
 
 
 # -- the platform and its other plugins --------------------------------------------------------------------------------
+class Sessions:
+    """Only the current local admin session supplies proof."""
+
+    def __init__(self):
+        self.signed_in = {"admin", "member", "other", "federated"}
+
+    def session(self, handler):
+        return handler if handler in self.signed_in else None
+
+    def is_admin(self, session):
+        return session == "admin"
+
+
+class Gate(Frame):
+    """Real present and authorize_hook without starting Platform or Login."""
+
+    def __init__(self):
+        self.sessions = Sessions()
+        self.login_object = lambda: self.sessions
+
+
+@pytest.fixture
+def frame():
+    return Gate()
+
+
+@pytest.fixture
+def admin(frame):
+    with frame.authorize_hook("admin", MACHINE, "status"):
+        yield
+
+
+@pytest.fixture
+def admin_page(admin):
+    with asking.asking(asking.PAGE):
+        yield
+
+
 def row(name, **given) -> dict:
     """One instance as a model server's `serving` says it (machines/modelserver.py's shape)."""
     out = {"name": name, "title": "", "where": "local", "local": True, "base": HTTP + "127.0.0.1:9931",
@@ -234,12 +280,10 @@ class Never:
 
 
 class Opener:
-    """http for a download: each pinned address answers its bytes (`files`), an address of `moves` answers a redirect
-    there first; every address asked is noted. `stop` is called after `stop_after` chunks (a cancel meanwhile)."""
+    """Each pinned address answers with its bytes. `stop` is called after `stop_after` chunks (a cancel meanwhile)."""
 
     def __init__(self):
         self.files: dict[str, bytes] = {}
-        self.moves: dict[str, str] = {}
         self.asked: list[str] = []
         self.chunk = 4096
         self.stop_after: int | None = None
@@ -247,8 +291,6 @@ class Opener:
 
     def __call__(self, url, headers, timeout):
         self.asked.append(url)
-        if url in self.moves:
-            return Reply(302, {"Location": self.moves[url]}, ())
         if url not in self.files:
             return Reply(404, {}, ())
         body = self.files[url]

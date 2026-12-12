@@ -5,9 +5,7 @@ on:
   pull_request:
 
 env:
-  # the library release it is tested against (its plugin API): the release branch until a tag is pinned; red until
-  # liminal-libs 1.62.0 (the AI bases) is on it
-  LIMINAL_LIB_REF: release/0.2.0
+  LIMINAL_LIB_REF: v1.121.1
 
 jobs:
   test:
